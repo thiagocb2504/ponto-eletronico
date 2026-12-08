@@ -1,0 +1,62 @@
+# Piloto: uma VM com API, PostgreSQL e Caddy (HTTPS automático).
+# Uso: cp .env.example .env && editar && docker compose up -d
+name: ponto-eletronico
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ponto
+      POSTGRES_USER: ponto
+      POSTGRES_PASSWORD: ${DB_SENHA:?defina DB_SENHA no .env}
+      TZ: UTC
+    volumes:
+      - dados-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ponto -d ponto"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Sem porta publicada: o banco só é acessível pela rede interna do compose.
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/ponto
+      DB_USUARIO: ponto
+      DB_SENHA: ${DB_SENHA}
+      PONTO_JWT_SEGREDO: ${PONTO_JWT_SEGREDO:?defina PONTO_JWT_SEGREDO no .env (ao menos 32 bytes)}
+      PONTO_CHAVE_BIOMETRIA: ${PONTO_CHAVE_BIOMETRIA:?defina PONTO_CHAVE_BIOMETRIA no .env (openssl rand -base64 32)}
+      PONTO_BOOTSTRAP_EMPRESA_NOME: ${PONTO_BOOTSTRAP_EMPRESA_NOME:-}
+      PONTO_BOOTSTRAP_EMPRESA_CNPJ: ${PONTO_BOOTSTRAP_EMPRESA_CNPJ:-}
+      PONTO_BOOTSTRAP_RH_NOME: ${PONTO_BOOTSTRAP_RH_NOME:-}
+      PONTO_BOOTSTRAP_RH_EMAIL: ${PONTO_BOOTSTRAP_RH_EMAIL:-}
+      PONTO_BOOTSTRAP_RH_SENHA: ${PONTO_BOOTSTRAP_RH_SENHA:-}
+      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+
+  caddy:
+    # Caddy com a interface web (React) já compilada em /srv/web.
+    build: ../web
+    restart: unless-stopped
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO no .env}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - dados-caddy:/data
+      - config-caddy:/config
+
+volumes:
+  dados-postgres:
+  dados-caddy:
+  config-caddy:

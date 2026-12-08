@@ -1,0 +1,10 @@
+ponto:
+  jwt:
+    segredo: segredo-de-teste-com-pelo-menos-32-bytes-0123456789
+  biometria:
+    chave: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  bootstrap:
+    empresa-cnpj: ""
+logging:
+  level:
+    org.springframework.security: warn

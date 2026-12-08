@@ -1,0 +1,54 @@
+spring:
+  application:
+    name: ponto-backend
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/ponto}
+    username: ${DB_USUARIO:ponto}
+    password: ${DB_SENHA:ponto}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  # Atrás do Caddy: confia no X-Forwarded-For de proxies da rede interna para o IP da auditoria.
+  forward-headers-strategy: native
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ponto:
+  jwt:
+    segredo: ${PONTO_JWT_SEGREDO:}
+    validade-painel: 8h
+    validade-dispositivo: 12h
+  biometria:
+    # AES-256 (32 bytes em base64) para cifrar os templates faciais: openssl rand -base64 32
+    chave: ${PONTO_CHAVE_BIOMETRIA:}
+    limiar: ${PONTO_LIMIAR_FACIAL:0.5}
+  bootstrap:
+    empresa-nome: ${PONTO_BOOTSTRAP_EMPRESA_NOME:}
+    empresa-cnpj: ${PONTO_BOOTSTRAP_EMPRESA_CNPJ:}
+    fuso-horario: ${PONTO_BOOTSTRAP_FUSO_HORARIO:America/Sao_Paulo}
+    rh-nome: ${PONTO_BOOTSTRAP_RH_NOME:}
+    rh-email: ${PONTO_BOOTSTRAP_RH_EMAIL:}
+    rh-senha: ${PONTO_BOOTSTRAP_RH_SENHA:}
+

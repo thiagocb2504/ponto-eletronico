@@ -1,0 +1,23 @@
+# Java / Maven
+backend/target/
+*.class
+.mvn/wrapper/maven-wrapper.jar
+
+# Node
+node_modules/
+web/dist/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Ambiente e segredos
+.env
+*.env.local
+infra/.env
+infra/backups/
+
+# SO
+.DS_Store
+Thumbs.db
