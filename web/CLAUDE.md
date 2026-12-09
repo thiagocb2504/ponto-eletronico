@@ -18,9 +18,18 @@
 - Troca de tema em "persianas" (`definirTema` em `nucleo/tema.ts` + bloco no fim de `estilos.css`): View Transitions
   API + máscara em faixas de 72 px animada por `@property --persiana`. Sem suporte ou com "reduzir movimento",
   troca instantânea. Implementação própria da técnica (sem dependências).
+- Entrar e sair animados (`nucleo/transicao-sessao.ts` + bloco "Entrar e sair" em `estilos.css`): View Transitions com
+  círculo a partir do botão. O `RouterProvider` **tem** de vir de `react-router/dom` (o de `react-router` ignora
+  `flushSync` e a foto da tela nova sai errada). `view-transition-name` só num elemento visível por vez: nome repetido
+  ou elemento nomeado que some no meio aborta a transição inteira.
 - Dicas (tooltips): sempre `<Dica>` de `componentes/Dica.tsx`, nunca o atributo `title` nativo. Botão só com ícone usa
   `<Dica rotulo>` (o texto repete o aria-label). Para explicar indicador ou campo, `<DicaInfo>`. Dica complementa,
   não substitui: informação essencial continua visível na tela (no celular, toque não abre dica).
+- Login (`LayoutAcesso`): cartão centralizado e alto (a webcam do notebook fica no meio, em cima), fundo verde.
+  Tema "o tempo": hora certa no topo e mostrador atrás do cartão (`RelogioLogin.tsx`, no fuso da última sessão via
+  `ultimoFuso()`), aurora e brilho de borda em CSS, pausados com a câmera ligada e desligados com "reduzir movimento".
+- Login pelo rosto sem gesto: prova de vida passiva com piscada só se faltar sinal (ADR 0015). Não mexa nos limiares
+  sem recalibrar com foto balançando na mão.
 - Rosto (ADR 0015): `nucleo/facial.ts` (motor, carregado sob demanda), `nucleo/prova-de-vida.ts` (lógica pura,
   testada), `componentes/CameraFacial.tsx`. Modelos em `public/modelos` (fora do git) via `npm run modelos`.
   A câmera só liga em `CameraFacial` e sempre desliga ao sair. Nunca enviar nem guardar imagem.

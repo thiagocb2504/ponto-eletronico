@@ -130,7 +130,7 @@ function Acesso({ colaborador }: { colaborador: Colaborador }) {
           <label>Novo {tipo === 'PIN' ? 'PIN' : tipo}<input type="password" value={valor} onChange={(e) => setValor(e.target.value)} autoComplete="off" inputMode={tipo === 'RG' ? 'text' : 'numeric'} /></label>
           <button type="submit" className="botao primario" disabled={!valor || ocupado}><IconeChave />Salvar</button>
         </div>
-        <p className="ajuda">PIN: 4 a 8 dígitos, sem repetir um só dígito. O login facial chega na fase 4.</p>
+        <p className="ajuda">PIN: 4 a 8 dígitos, sem repetir um só dígito. O rosto é cadastrado pelo próprio colaborador, em "Meu rosto", depois de entrar com o PIN.</p>
         {msg && <Mensagem tipo={msg.tipo}>{msg.texto}</Mensagem>}
       </form>
     </section>

@@ -12,8 +12,19 @@ export const sessao = new Loja<Sessao | null>(carregar());
 /** Por que a última sessão acabou (o login mostra o aviso). */
 export let motivoSaida: 'expirou' | null = null;
 
+const CHAVE_FUSO = 'ponto.fuso';
+
+/**
+ * Fuso da empresa da última sessão neste navegador (não é dado pessoal). O relógio do login usa para mostrar a hora
+ * da empresa antes de alguém entrar; sem sessão anterior, cai no fuso do computador.
+ */
+export function ultimoFuso(): string {
+  return localStorage.getItem(CHAVE_FUSO) ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 export function guardarSessao(s: Sessao): void {
   sessionStorage.setItem(CHAVE, JSON.stringify(s));
+  if (s.fusoHorario) localStorage.setItem(CHAVE_FUSO, s.fusoHorario);
   motivoSaida = null;
   sessao.set(s);
 }

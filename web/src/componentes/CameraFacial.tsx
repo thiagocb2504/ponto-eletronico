@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { analisar, carregarMotor, descritor } from '../nucleo/facial';
-import { avancar, Desafio, EstadoProva, Fase, iniciarProva, sortearDesafios } from '../nucleo/prova-de-vida';
+import { avancar, Desafio, EstadoProva, Fase, iniciarProva, sinalDeVida, sortearDesafios } from '../nucleo/prova-de-vida';
 import { Mensagem } from './comuns';
 import { IconeEscudoLgpd } from './icones';
 
@@ -17,16 +17,18 @@ const ELIPSE = 'M50 4 A46 56 0 1 1 50 116 A46 56 0 1 1 50 4';
 const INTERVALO_ANALISE_MS = 60;
 const INTERVALO_CAPTURA_MS = 220;
 
-const ETAPAS: Record<Fase, string> = { posicionar: 'Enquadrar', piscar: 'Piscar', virar: 'Virar', capturar: 'Capturar', concluido: 'Pronto' };
+const ETAPAS: Record<Fase, string> = { posicionar: 'Enquadrar', observar: 'Conferir', piscar: 'Piscar', virar: 'Virar', capturar: 'Capturar', concluido: 'Pronto' };
 
 /**
- * Câmera com prova de vida. A câmera liga só aqui e desliga ao terminar, cancelar ou sair da tela.
+ * Câmera com prova de vida. No login ela é passiva: basta olhar para a câmera; só se não houver sinal de vida
+ * (ex.: uma foto) pede uma piscada. No cadastro, feito uma vez e com consentimento, pede piscar e virar. A câmera liga só aqui e desliga ao terminar, cancelar ou sair da tela.
  * Nada da imagem é guardado nem enviado: cada quadro vira medidas e, no fim, vetores numéricos.
  */
 export function CameraFacial({ modo, aoConcluir, aoCancelar, rotuloCancelar = 'Cancelar' }: Props) {
   const video = useRef<HTMLVideoElement>(null);
-  const [desafios] = useState<Desafio[]>(() => sortearDesafios(modo === 'cadastro' ? 2 : 1));
-  const [estado, setEstado] = useState<EstadoProva>(() => iniciarProva(desafios));
+  const passiva = modo === 'login';
+  const [desafios] = useState<Desafio[]>(() => (passiva ? [] : sortearDesafios(2)));
+  const [estado, setEstado] = useState<EstadoProva>(() => iniciarProva(desafios, passiva));
   const [situacao, setSituacao] = useState<'carregando' | 'ativa' | 'processando' | 'erro'>('carregando');
   const [erro, setErro] = useState('');
   const concluir = useRef(aoConcluir);
@@ -38,7 +40,7 @@ export function CameraFacial({ modo, aoConcluir, aoCancelar, rotuloCancelar = 'C
     let quadro = 0;
     const capturasNecessarias = modo === 'cadastro' ? 5 : 3;
     const vetores: number[][] = [];
-    let atual = iniciarProva(desafios);
+    let atual = iniciarProva(desafios, passiva);
     let ultimaAnalise = 0;
     let ultimaCaptura = 0;
     let ocupado = false;
@@ -74,25 +76,28 @@ export function CameraFacial({ modo, aoConcluir, aoCancelar, rotuloCancelar = 'C
           if (!ocupado && agora - ultimaAnalise >= INTERVALO_ANALISE_MS && video.current.readyState >= 2) {
             ultimaAnalise = agora;
             const { medida, pontos } = analisar(m, video.current, agora);
-            const r = avancar(atual, medida, agora, capturasNecessarias);
-            const podeCapturar = r.capturar && pontos && agora - ultimaCaptura >= INTERVALO_CAPTURA_MS;
-            if (r.capturar && !podeCapturar) {
-              // Espaça as capturas: mantém o estado anterior até poder capturar de novo.
-            } else {
-              atual = r.estado;
-              setEstado(r.estado);
+            // Espaça as capturas: quadros quase iguais não ajudam a média.
+            const podeCapturar = !!pontos && agora - ultimaCaptura >= INTERVALO_CAPTURA_MS;
+            const r = avancar(atual, medida, agora, capturasNecessarias, podeCapturar);
+            if (import.meta.env.DEV && atual.fase === 'observar' && r.estado.fase !== 'observar') {
+              // Só em desenvolvimento, para calibrar: dois números, nunca imagem nem vetor.
+              const v = sinalDeVida(atual.amostras);
+              console.debug(`[prova de vida] ${r.estado.fase} formas=${v.variacaoFormas.toFixed(3)} deformacao=${v.deformacao.toFixed(4)} quadros=${atual.amostras.length}`);
             }
-            if (podeCapturar) {
+            if (r.estado.capturas < atual.capturas) vetores.length = 0; // sem sinal de vida: recaptura após piscar
+            atual = r.estado;
+            setEstado(r.estado);
+            if (r.capturar) {
               ocupado = true;
               ultimaCaptura = agora;
               vetores.push(await descritor(m, video.current, pontos!));
               ocupado = false;
-              if (atual.fase === 'concluido') {
-                parar();
-                setSituacao('processando');
-                concluir.current(modo === 'login' ? [media(vetores)] : vetores);
-                return;
-              }
+            }
+            if (atual.fase === 'concluido' && vetores.length >= capturasNecessarias) {
+              parar();
+              setSituacao('processando');
+              concluir.current(modo === 'login' ? [media(vetores)] : vetores);
+              return;
             }
           }
           quadro = requestAnimationFrame(() => void passo());
@@ -110,15 +115,19 @@ export function CameraFacial({ modo, aoConcluir, aoCancelar, rotuloCancelar = 'C
       }
     })();
     return parar;
-  }, [desafios, modo]);
+  }, [desafios, modo, passiva]);
 
-  const etapas: Fase[] = ['posicionar', ...desafios, 'capturar'];
+  // Login passivo: "Enquadrar → Conferir"; se precisar de gesto, ganha "Piscar → Capturar".
+  const etapas: Fase[] = passiva
+    ? ['posicionar', 'observar', ...(estado.desafios.length ? [...estado.desafios, 'capturar' as const] : [])]
+    : ['posicionar', ...desafios, 'capturar'];
   const indice = estado.fase === 'concluido' ? etapas.length : etapas.indexOf(estado.fase);
-  const progresso = situacao === 'processando' ? 1 : (indice + (estado.fase === 'capturar' ? estado.capturas / (modo === 'cadastro' ? 5 : 3) : 0)) / etapas.length;
+  const emCaptura = estado.fase === 'capturar' || estado.fase === 'observar';
+  const progresso = situacao === 'processando' ? 1 : (indice + (emCaptura ? estado.capturas / (modo === 'cadastro' ? 5 : 3) : 0)) / etapas.length;
 
   return (
     <div className="camera-facial">
-      <div className={`moldura-rosto ${situacao}`}>
+      <div className={`moldura-rosto ${situacao} fase-${estado.fase}`}>
         <video ref={video} playsInline muted aria-label="Imagem da câmera (não é gravada)" />
         <svg className="anel-rosto" viewBox="0 0 100 120" aria-hidden="true">
           {/* Elipse como caminho que começa no topo: o progresso cresce no sentido horário, sem girar o SVG. */}

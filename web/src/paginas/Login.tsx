@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { CameraFacial } from '../componentes/CameraFacial';
 import { Mensagem, useTitulo } from '../componentes/comuns';
@@ -11,6 +11,7 @@ import { mensagemDeErro } from '../nucleo/formato';
 import { useNavegador } from '../nucleo/navegador';
 import { lembrarRosto, rostoCadastradoAqui } from '../nucleo/rosto-local';
 import { guardarSessao, inicioDe, motivoSaida } from '../nucleo/sessao';
+import { origemDe, transicaoDeSessao } from '../nucleo/transicao-sessao';
 import { Sessao, TipoCredencial } from '../nucleo/tipos';
 
 const CREDENCIAIS: { valor: TipoCredencial; rotulo: string; campo: string }[] = [
@@ -35,13 +36,22 @@ export function Login() {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
 
+  /** Botão (ou oval da câmera) de onde o círculo da animação de entrada nasce. */
+  const origem = useRef<HTMLElement | null>(null);
+
+  /** Guarda a sessão e entra no app com a animação de revelação. */
+  function concluirLogin(s: Sessao) {
+    void transicaoDeSessao('entrar', origemDe(origem.current), async () => {
+      guardarSessao(s);
+      await navegar(inicioDe(s), { replace: true, flushSync: true });
+    });
+  }
+
   async function executar(chamada: () => Promise<Sessao>, limpar: () => void) {
     setEnviando(true);
     setErro('');
     try {
-      const s = await chamada();
-      guardarSessao(s);
-      navegar(inicioDe(s), { replace: true });
+      concluirLogin(await chamada());
     } catch (e) {
       setErro(mensagemDeErro(e));
       setEnviando(false);
@@ -56,8 +66,8 @@ export function Login() {
     try {
       const s = await api.loginFacial(nav, vetores[0]!);
       lembrarRosto(nav.serial, true);
-      guardarSessao(s);
-      navegar(inicioDe(s), { replace: true });
+      origem.current = document.querySelector('.moldura-rosto');
+      concluirLogin(s);
     } catch (e) {
       setEnviando(false);
       setCamera(false);
@@ -114,14 +124,14 @@ export function Login() {
               inputMode={tipo === 'RG' ? 'text' : 'numeric'} required />
           </label>
           {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
-          <button type="submit" className="botao primario largo grande" disabled={!valor || enviando}><IconeEntrar />{enviando ? 'Entrando…' : 'Entrar'}</button>
+          <button type="submit" className="botao primario largo grande" disabled={!valor || enviando} onPointerDown={(e) => { origem.current = e.currentTarget; }} onFocus={(e) => { origem.current = e.currentTarget; }}><IconeEntrar />{enviando ? 'Entrando…' : 'Entrar'}</button>
         </form>
       ) : (
         <form className="pilha" onSubmit={entrarComSenha}>
           <label>E-mail<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required autoFocus /></label>
           <label>Senha<input type="password" value={senha} onChange={(e) => setSenha(e.target.value)} autoComplete="current-password" required /></label>
           {erro && <Mensagem tipo="erro">{erro}</Mensagem>}
-          <button type="submit" className="botao primario largo grande" disabled={!email || !senha || enviando}><IconeEntrar />{enviando ? 'Entrando…' : 'Entrar'}</button>
+          <button type="submit" className="botao primario largo grande" disabled={!email || !senha || enviando} onPointerDown={(e) => { origem.current = e.currentTarget; }} onFocus={(e) => { origem.current = e.currentTarget; }}><IconeEntrar />{enviando ? 'Entrando…' : 'Entrar'}</button>
         </form>
       )}
     </LayoutAcesso>

@@ -542,25 +542,120 @@ input[type="radio"], input[type="checkbox"] { width: auto; min-height: auto; acc
 .perfil .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--heroi-texto-2); font-size: 13.5px; margin-top: 6px; }
 .perfil .meta span { display: inline-flex; align-items: center; gap: 6px; }
 
-/* ---------- Login ---------- */
-.login { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(360px, 1fr); }
-.login-marca { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; border-radius: 0; border: 0; padding: clamp(28px, 5vw, 64px); }
-.login-marca h1 { font-size: clamp(32px, 3.6vw, 52px); letter-spacing: -0.04em; max-width: 14ch; }
-.login-marca ul { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 14px; }
-.login-marca li { display: flex; gap: 12px; align-items: flex-start; color: var(--heroi-texto-2); }
-.login-marca li svg { color: var(--pistache-4); margin-top: 2px; }
-.login-marca li strong { display: block; color: var(--heroi-texto); }
-.login-form { display: grid; place-items: center; padding: 32px 20px; position: relative; }
-.login-form .conteudo-form { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 18px; }
-.login-form .tema-canto { position: absolute; top: 18px; right: 18px; width: 132px; }
+/* ---------- Login ----------
+ * Tema "o tempo": cartão centralizado e alto (a webcam do notebook fica no meio, em cima), hora certa no topo,
+ * mostrador de relógio atrás do cartão e aurora lenta no fundo verde da marca. Movimento só em transform/opacity;
+ * tudo desligado com "reduzir movimento" (bloco no fim desta seção).
+ */
+@property --angulo-borda { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+
+.login {
+  position: relative; isolation: isolate; overflow: hidden;
+  min-height: 100vh; display: flex; flex-direction: column; color: var(--heroi-texto);
+  background: linear-gradient(165deg, var(--heroi-1) 0%, var(--heroi-2) 55%, var(--heroi-1) 100%);
+}
+/* Aurora: três manchas desfocadas que derivam devagar; por cima, uma trama de pontos que some nas bordas. */
+.login-fundo { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.login-fundo span { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .55; will-change: transform; }
+.login-fundo span:nth-child(1) { width: 52vmax; height: 40vmax; left: 50%; top: -22vmax; margin-left: -26vmax; background: rgb(143 207 106 / 55%); animation: aurora-a 22s ease-in-out infinite alternate; }
+.login-fundo span:nth-child(2) { width: 38vmax; height: 38vmax; left: -12vmax; bottom: -18vmax; background: rgb(199 233 165 / 22%); animation: aurora-b 28s ease-in-out infinite alternate; }
+.login-fundo span:nth-child(3) { width: 30vmax; height: 30vmax; right: -10vmax; top: 30vh; background: rgb(91 143 67 / 45%); animation: aurora-c 25s ease-in-out infinite alternate; }
+.login-fundo::after {
+  content: ''; position: absolute; inset: 0;
+  background-image: radial-gradient(rgb(243 251 230 / 14%) 1px, transparent 1.3px); background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 20%, transparent 75%);
+}
+@keyframes aurora-a { to { transform: translate(8vmax, 6vmax) scale(1.15); } }
+@keyframes aurora-b { to { transform: translate(14vmax, -8vmax) scale(.9); } }
+@keyframes aurora-c { to { transform: translate(-12vmax, 10vmax) scale(1.2); } }
+
+/* Topo: marca | hora certa (bem embaixo da webcam) | tema */
+.login-topo { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 14px clamp(16px, 3vw, 28px) 6px; }
+.login-topo .tema-canto { width: 132px; justify-self: end; }
+.login-topo .seletor-tema { background: rgb(243 251 230 / 10%); border-color: rgb(243 251 230 / 16%); backdrop-filter: blur(8px); }
+.login-topo .seletor-tema button { color: var(--heroi-texto-2); }
+.login-topo .seletor-tema button[aria-checked="true"] { background: var(--pistache-6); color: var(--pistache-1); }
+.relogio-digital { display: flex; flex-direction: column; align-items: center; line-height: 1; gap: 6px; animation: acesso-surgir .8s cubic-bezier(.2, .8, .2, 1) both; }
+.relogio-hora {
+  font-family: var(--fonte-mono); font-variant-numeric: tabular-nums; font-weight: 600; letter-spacing: -0.04em;
+  font-size: clamp(30px, 3.4vw, 44px); color: var(--heroi-texto);
+  text-shadow: 0 0 28px rgb(143 207 106 / 45%);
+}
+.relogio-hora small { font-size: .42em; margin-left: 4px; color: var(--pistache-4); letter-spacing: 0; vertical-align: .9em; }
+.relogio-pisca { animation: relogio-pisca 1s steps(2, jump-none) infinite; color: var(--pistache-4); }
+@keyframes relogio-pisca { 50% { opacity: .25; } }
+.relogio-data { font-size: 12.5px; font-weight: 650; color: var(--heroi-texto-2); letter-spacing: .01em; }
+
+.login-centro { flex: 1; display: flex; flex-direction: column; align-items: center; gap: clamp(28px, 6vh, 56px); padding: clamp(8px, 2vh, 20px) 16px 44px; }
+
+/* Palco: o mostrador fica centrado atrás do cartão. */
+.palco-cartao { position: relative; width: 100%; max-width: 420px; display: grid; }
+.mostrador {
+  position: absolute; z-index: -1; left: 50%; top: 50%; width: min(980px, 150vw); aspect-ratio: 1; translate: -50% -50%;
+  pointer-events: none; overflow: visible; animation: acesso-surgir 1.4s .1s cubic-bezier(.2, .8, .2, 1) both;
+}
+.mostrador-aro { fill: none; stroke: rgb(243 251 230 / 9%); stroke-width: .35; }
+.mostrador-aro.fino { stroke: rgb(243 251 230 / 5%); stroke-dasharray: .6 1.6; }
+.mostrador .traco { stroke: rgb(243 251 230 / 14%); stroke-width: .35; stroke-linecap: round; }
+.mostrador .traco.forte { stroke: rgb(143 207 106 / 55%); stroke-width: .9; }
+/* view-box: a origem (0 0) é o centro do viewBox (-100 -100 200 200), onde os ponteiros giram. */
+.mostrador .ponteiro { stroke-linecap: round; transform-box: view-box; transform-origin: 0 0; }
+.mostrador .ponteiro.hora { stroke: rgb(243 251 230 / 16%); stroke-width: 2.2; }
+.mostrador .ponteiro.minuto { stroke: rgb(243 251 230 / 13%); stroke-width: 1.4; }
+.mostrador .ponteiro.segundo { stroke: var(--pistache-4); stroke-width: .45; opacity: .7; transition: transform .35s cubic-bezier(.4, 2.2, .5, 1); }
+.mostrador-centro { fill: var(--pistache-4); opacity: .6; }
+
+/* Cartão de vidro, com um brilho que percorre a borda. */
+.cartao-acesso {
+  position: relative; width: 100%; display: flex; flex-direction: column; gap: 18px; color: var(--texto);
+  background: color-mix(in srgb, var(--superficie) 94%, transparent); backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgb(243 251 230 / 30%); border-radius: 24px;
+  padding: clamp(20px, 3vw, 28px);
+  box-shadow: 0 40px 80px -36px rgb(0 0 0 / 70%), 0 0 0 8px rgb(243 251 230 / 5%), 0 0 90px -20px rgb(143 207 106 / 35%);
+  animation: acesso-subir .8s cubic-bezier(.2, .8, .2, 1) both;
+}
+.cartao-acesso::before {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px; pointer-events: none;
+  background: conic-gradient(from var(--angulo-borda), transparent 0deg, transparent 250deg, var(--pistache-4) 310deg, var(--pistache-6) 335deg, transparent 360deg);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: borda-gira 6s linear infinite;
+}
+@keyframes borda-gira { to { --angulo-borda: 360deg; } }
+.cartao-acesso > * { animation: acesso-subir .6s cubic-bezier(.2, .8, .2, 1) both; }
+.cartao-acesso > :nth-child(1) { animation-delay: .12s; }
+.cartao-acesso > :nth-child(2) { animation-delay: .18s; }
+.cartao-acesso > :nth-child(3) { animation-delay: .24s; }
+.cartao-acesso > :nth-child(4) { animation-delay: .30s; }
+.cartao-acesso > :nth-child(n+5) { animation-delay: .36s; }
+.cartao-acesso .titulo-form { font-size: 26px; letter-spacing: -0.035em; }
+.cartao-acesso .titulo-form, .cartao-acesso .empilhar { text-align: center; align-items: center; }
+.cartao-acesso .botao.primario.grande { position: relative; overflow: hidden; box-shadow: 0 10px 24px -12px rgb(46 93 44 / 80%); }
+.cartao-acesso .botao.primario.grande::after {
+  content: ''; position: absolute; inset: 0; translate: -120% 0; pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 35%) 50%, transparent 70%);
+}
+.cartao-acesso .botao.primario.grande:hover:not(:disabled)::after { translate: 120% 0; transition: translate .7s ease; }
+@keyframes acesso-subir { from { opacity: 0; transform: translateY(18px) scale(.985); } }
+@keyframes acesso-surgir { from { opacity: 0; } }
+
 .pilha { display: flex; flex-direction: column; gap: 14px; }
-@media (max-width: 860px) {
-  .login { grid-template-columns: minmax(0, 1fr); }
-  .login-marca { padding: 24px 20px; gap: 16px; }
-  .login-marca ul, .login-marca .rodape-marca { display: none; }
-  .login-marca h1 { font-size: 26px; }
-  .login-form { place-items: start center; padding-top: 28px; }
-  .login-form .tema-canto { position: static; margin-left: auto; }
+/* Notebook de tela baixa (768 px): a câmera encolhe um pouco para o cartão inteiro caber sem rolar. */
+@media (max-height: 820px) and (min-width: 621px) {
+  .cartao-acesso { gap: 14px; padding-block: 20px; }
+  .cartao-acesso .moldura-rosto { width: min(220px, 60vw); }
+}
+@media (max-width: 620px) {
+  .login-topo { grid-template-columns: auto 1fr; }
+  .login-topo .marca small { display: none; }
+  .relogio-digital { grid-row: 2; grid-column: 1 / -1; }
+  .relogio-hora { font-size: 30px; }
+}
+/* Câmera ligada: pausa o fundo e a borda para sobrar processamento para o reconhecimento (PCs fracos). */
+.login:has(.moldura-rosto.ativa) .login-fundo span, .login:has(.moldura-rosto.ativa) .cartao-acesso::before { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .login-fundo span, .relogio-pisca, .cartao-acesso::before { animation: none; }
+  .relogio-digital, .mostrador, .cartao-acesso, .cartao-acesso > * { animation: none; }
+  .mostrador .ponteiro.segundo { transition: none; }
 }
 
 /* ---------- Utilitários ---------- */
@@ -625,8 +720,8 @@ input[type="radio"], input[type="checkbox"] { width: auto; min-height: auto; acc
 .titulo-form { font-size: 24px; font-weight: 750; letter-spacing: -0.03em; }
 .botao.grande { min-height: 48px; font-size: 15px; }
 .campo-grande { font-size: 22px; letter-spacing: .3em; text-align: center; min-height: 54px; }
-.login-form .segmentado { display: flex; }
-.login-form .segmentado button { flex: 1; justify-content: center; }
+.cartao-acesso .segmentado { display: flex; }
+.cartao-acesso .segmentado button { flex: 1; justify-content: center; }
 .login-marca .marca { color: var(--heroi-texto); padding: 0; }
 .login-marca .marca small { color: var(--heroi-texto-2); }
 .acao-principal .botao.acao .linha { flex-wrap: nowrap; gap: 12px; }
@@ -732,6 +827,21 @@ html[data-transicao-tema="persianas"]::view-transition-new(root) {
 .anel-rosto path { fill: none; stroke-width: 1.2; }
 .anel-rosto .trilha { stroke: rgb(255 255 255 / 35%); }
 .anel-rosto .progresso { stroke: var(--pistache-4); stroke-linecap: round; transition: stroke-dasharray .25s; stroke-width: 2.2; }
+/* Conferindo o rosto: uma faixa de luz varre a moldura e o contorno pulsa (some com "reduzir movimento"). */
+.moldura-rosto::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 34%; pointer-events: none; opacity: 0;
+  background: linear-gradient(180deg, transparent, rgb(143 207 106 / 28%) 70%, rgb(199 233 165 / 75%) 96%, transparent);
+  translate: 0 -110%;
+}
+.moldura-rosto.ativa.fase-observar::after, .moldura-rosto.ativa.fase-capturar::after { opacity: 1; animation: rosto-varrer 1.5s cubic-bezier(.45, 0, .55, 1) infinite; }
+.moldura-rosto.ativa.fase-observar, .moldura-rosto.processando { animation: rosto-pulsar 1.5s ease-in-out infinite; }
+@keyframes rosto-varrer { to { translate: 0 300%; } }
+@keyframes rosto-pulsar {
+  50% { box-shadow: 0 0 0 6px var(--superficie), 0 0 0 10px rgb(143 207 106 / 35%), 0 18px 50px -12px rgb(143 207 106 / 55%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .moldura-rosto::after, .moldura-rosto.ativa.fase-observar, .moldura-rosto.processando { animation: none; }
+}
 .camera-sobre { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--superficie-2) 70%, transparent); font-weight: 650; }
 .instrucao { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; min-height: 26px; }
 .etapas-rosto { list-style: none; display: flex; gap: 6px; padding: 0; margin: 0; flex-wrap: wrap; justify-content: center; }
@@ -747,3 +857,69 @@ html[data-transicao-tema="persianas"]::view-transition-new(root) {
 .termo input { margin-top: 3px; }
 .termo-lgpd .lista-check li { color: var(--texto); }
 .termo-lgpd .lista-check strong { color: var(--texto); }
+
+/*
+ * ---------- Entrar e sair (View Transitions) ----------
+ * Entrar: o app se revela num círculo a partir do botão clicado (--origem-x/y); o login recua e desfoca.
+ * Sair: o app se fecha num círculo até o botão de sair; o login surge por trás.
+ * A logo tem nome próprio de transição e voa entre o painel da marca e o menu lateral.
+ */
+/* Um só elemento pode ter o nome por vez: a lateral e a barra do topo existem juntas no DOM (uma escondida), e um
+   nome repetido faz o navegador abortar a transição inteira. Por isso o nome vai só na que está visível. */
+.login-marca .marca img { view-transition-name: marca-logo; }
+@media (min-width: 901px) { .lateral .marca img { view-transition-name: marca-logo; } }
+@media (max-width: 900px) { .barra-topo .marca img { view-transition-name: marca-logo; } }
+
+html[data-transicao-sessao]::view-transition-group(marca-logo) { animation-duration: 650ms; animation-timing-function: cubic-bezier(0.65, 0, 0.35, 1); }
+
+html[data-transicao-sessao="entrar"]::view-transition-old(root) {
+  animation: sessao-recuar 600ms cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+html[data-transicao-sessao="entrar"]::view-transition-new(root) {
+  animation: sessao-revelar 680ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+html[data-transicao-sessao="sair"]::view-transition-old(root) {
+  z-index: 2;
+  animation: sessao-fechar 600ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+html[data-transicao-sessao="sair"]::view-transition-new(root) {
+  z-index: 1;
+  animation: sessao-surgir 650ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes sessao-revelar {
+  from { clip-path: circle(0 at var(--origem-x, 50%) var(--origem-y, 50%)); }
+  to { clip-path: circle(150vmax at var(--origem-x, 50%) var(--origem-y, 50%)); }
+}
+@keyframes sessao-fechar {
+  from { clip-path: circle(150vmax at var(--origem-x, 50%) var(--origem-y, 50%)); }
+  to { clip-path: circle(0 at var(--origem-x, 50%) var(--origem-y, 50%)); }
+}
+@keyframes sessao-recuar {
+  to { transform: scale(0.94); filter: blur(6px); opacity: 0.35; }
+}
+@keyframes sessao-surgir {
+  from { transform: scale(1.04); filter: blur(5px); opacity: 0.4; }
+}
+
+/* Primeira tela depois de entrar: os blocos sobem em cascata (o "new" da transição é ao vivo). */
+html[data-transicao-sessao="entrar"] .principal .pagina > :not(.painel-ponto),
+html[data-transicao-sessao="entrar"] .principal .painel-ponto > * {
+  animation: chegada 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+html[data-transicao-sessao="entrar"] .principal .pagina > :nth-child(2),
+html[data-transicao-sessao="entrar"] .principal .painel-ponto > :nth-child(2) { animation-delay: 70ms; }
+html[data-transicao-sessao="entrar"] .principal .pagina > :nth-child(3) { animation-delay: 140ms; }
+html[data-transicao-sessao="entrar"] .principal .pagina > :nth-child(n + 4) { animation-delay: 210ms; }
+html[data-transicao-sessao="entrar"] .lateral .nav a { animation: chegada-lateral 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+html[data-transicao-sessao="entrar"] .lateral .nav a:nth-child(2) { animation-delay: 50ms; }
+html[data-transicao-sessao="entrar"] .lateral .nav a:nth-child(3) { animation-delay: 100ms; }
+html[data-transicao-sessao="entrar"] .lateral .nav a:nth-child(n + 4) { animation-delay: 150ms; }
+@keyframes chegada { from { opacity: 0; transform: translateY(14px); } }
+@keyframes chegada-lateral { from { opacity: 0; transform: translateX(-10px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-transicao-sessao]::view-transition-old(root),
+  html[data-transicao-sessao]::view-transition-new(root),
+  html[data-transicao-sessao]::view-transition-group(marca-logo) { animation: none; }
+}

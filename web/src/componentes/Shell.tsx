@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { ReactNode, useEffect } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useNavigate } from 'react-router';
 import { api } from '../nucleo/api';
 import { iniciarFila } from '../nucleo/fila-ponto';
 import { ehRh, podeBaterPonto, sair, useSessao } from '../nucleo/sessao';
+import { origemDe, transicaoDeSessao } from '../nucleo/transicao-sessao';
 import { AlternarTema, Avatar, Marca, SeletorTema } from './comuns';
 import { IconeRosto, IconeAjustes, IconeAtividade, IconeCalendario, IconeEscudo, IconePessoas, IconeRelogio, IconeSair } from './icones';
 import { Dica } from './Dica';
@@ -16,6 +17,14 @@ export function Shell() {
   const s = useSessao();
   const baterPonto = podeBaterPonto(s);
   const rh = ehRh(s);
+  const navegar = useNavigate();
+  /** Sai com animação: o app se fecha num círculo até o botão clicado e o login aparece por trás. */
+  const sairAnimado = (botao: HTMLElement) =>
+    void transicaoDeSessao('sair', origemDe(botao), async () => {
+      // Vai primeiro para o login (público) e só então encerra a sessão: a tela antiga não "pisca" vazia.
+      await navegar('/login', { replace: true, flushSync: true });
+      sair();
+    });
   const pendentes = useQuery({ queryKey: ['ajustes', 'PENDENTE'], queryFn: () => api.ajustes('PENDENTE'), enabled: rh, refetchInterval: 60_000 });
 
   // Num navegador autorizado, a fila de marcações continua sendo enviada em qualquer tela.
@@ -58,7 +67,7 @@ export function Shell() {
             <Avatar nome={s?.nome} />
             <div className="identidade"><strong>{s?.nome}</strong><span>{rh ? 'RH' : 'Colaborador'}</span></div>
             <Dica conteudo="Sair" rotulo lado="direita">
-              <button type="button" className="botao-icone" aria-label="Sair" onClick={() => sair()}><IconeSair /></button>
+              <button type="button" className="botao-icone" aria-label="Sair" onClick={(e) => sairAnimado(e.currentTarget)}><IconeSair /></button>
             </Dica>
           </div>
           <SeletorTema />
@@ -70,7 +79,7 @@ export function Shell() {
         <div className="linha">
           <AlternarTema />
           <Dica conteudo="Sair" rotulo lado="baixo">
-            <button type="button" className="botao-icone" aria-label="Sair" onClick={() => sair()}><IconeSair /></button>
+            <button type="button" className="botao-icone" aria-label="Sair" onClick={(e) => sairAnimado(e.currentTarget)}><IconeSair /></button>
           </Dica>
           <Avatar nome={s?.nome} tamanho="p" />
         </div>

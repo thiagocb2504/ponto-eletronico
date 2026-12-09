@@ -4,6 +4,9 @@ import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [react()],
+  // Pré-otimiza o roteador do DOM: se o Vite descobrir essa dependência com a página aberta, ele recarrega com duas
+  // cópias do React e a tela quebra com "Invalid hook call".
+  optimizeDeps: { include: ['react-router/dom'] },
   server: {
     port: 4200,
     // Em desenvolvimento, /api vai para o backend: mesma origem, sem CORS (igual ao Caddy em produção).

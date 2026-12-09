@@ -28,7 +28,7 @@
 | Risco | Probabilidade / impacto | Medidas |
 |-------|-------------------------|---------|
 | Vazamento do banco | Baixa / alto | Cifra AES-GCM, chave separada, vetor não reversível em foto de forma trivial, backup cifrado (a fazer) |
-| Fraude com foto ou vídeo | Média / médio | Prova de vida com desafio sorteado; alternativa por PIN registra em auditoria |
+| Fraude com foto ou vídeo | Média / médio | Prova de vida: desafio sorteado no cadastro; no login, passiva (piscada, olhar ou relevo) com piscada pedida se faltar sinal; alternativa por PIN registra em auditoria |
 | Falsa rejeição (luz, óculos, boné) | Média / baixo | 5 amostras no cadastro, refazer cadastro, PIN sempre disponível |
 | Viés do modelo entre grupos | Desconhecida / médio | Medir taxa de falha por grupo no piloto; limiar ajustável |
 | Uso para outra finalidade | Baixa / alto | Código não expõe o vetor; política escrita; auditoria de acessos |

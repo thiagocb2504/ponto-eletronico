@@ -1,5 +1,5 @@
 import type { FaceLandmarker } from '@mediapipe/tasks-vision';
-import { medir, Medida, Ponto, recorteAlinhado } from './prova-de-vida';
+import { FORMAS_VIDA, medir, Medida, Ponto, PONTOS_VIDA, recorteAlinhado } from './prova-de-vida';
 
 /**
  * Motor do reconhecimento facial, todo no navegador (RF17). Carregado sob demanda (os modelos somam ~24 MB):
@@ -95,7 +95,11 @@ export function analisar(m: Motor, fonte: Fonte, instante: number): Analise {
   const pontos = r.faceLandmarks[0];
   const forma = r.faceBlendshapes?.[0]?.categories ?? [];
   const valor = (nome: string) => forma.find((c) => c.categoryName === nome)?.score ?? 0;
-  return { medida: medir(pontos, r.faceLandmarks.length, valor('eyeBlinkLeft'), valor('eyeBlinkRight')), pontos };
+  const medida = medir(pontos, r.faceLandmarks.length, valor('eyeBlinkLeft'), valor('eyeBlinkRight'));
+  if (pontos && r.faceLandmarks.length === 1) {
+    medida.amostra = { pontos: PONTOS_VIDA.map((i) => ({ x: pontos[i]!.x, y: pontos[i]!.y })), formas: FORMAS_VIDA.map(valor) };
+  }
+  return { medida, pontos };
 }
 
 /** Recorta o rosto alinhado (150×150, olhos na horizontal) e calcula o vetor de 128 números. */

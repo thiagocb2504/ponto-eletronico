@@ -10,7 +10,16 @@
   compara o vetor só com o template dessa pessoa (`POST /api/auth/facial`). Limiar: distância euclidiana ≤ 0,5
   (`PONTO_LIMIAR_FACIAL`), mais rígido que o usual 0,6.
 - **Prova de vida** (contra foto e vídeo): enquadrar → desafio sorteado (piscar e/ou virar o rosto e voltar) →
-  capturas só de frente e de olhos abertos. Login: 1 desafio + média de 3 quadros. Cadastro: 2 desafios + 5 amostras.
+  capturas só de frente e de olhos abertos. Cadastro: 2 desafios + 5 amostras.
+- **Login sem gesto (prova de vida passiva, decisão do dono do projeto em 08/12/2026)**: o colaborador só olha para a
+  câmera. Durante ~2 s o navegador observa e captura 3 quadros na mesma janela. Conta como vivo: piscada espontânea,
+  movimento do olhar (pálpebras, olhar para baixo e para os lados: variação ≥ 0,35) ou relevo do rosto (resíduo do
+  melhor ajuste afim entre quadros ≥ 1,5% da largura do rosto; uma folha plana continua quase afim). Sem sinal
+  (ex.: foto), pede uma piscada, descarta os quadros e captura de novo. Calibração com câmera simulada: foto parada
+  0 / 0; foto balançando forte na mão, janelas de 8 a 25 quadros, até 0,17 / 0,0075 (folga de 2×). Olhar para cima,
+  apertar os olhos e sobrancelhas ficaram de fora: a foto inclinada os "imita" (até 0,22). Limiares em
+  `LIMITES` (`nucleo/prova-de-vida.ts`); em desenvolvimento o console mostra os dois números de cada tentativa,
+  para recalibrar com rostos reais no piloto.
 - **Template cifrado**: AES-256-GCM com a chave `PONTO_CHAVE_BIOMETRIA` (fora do banco e do git). O id do
   colaborador é o dado autenticado da cifra (um template copiado para outra linha não decifra). O RH não vê nem
   baixa o template.
