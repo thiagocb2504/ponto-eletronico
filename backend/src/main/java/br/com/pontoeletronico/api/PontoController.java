@@ -34,7 +34,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class PontoController {
 
-    public record NovoRegistro(@NotNull UUID id, @NotNull TipoRegistro tipo, @NotNull Instant momento) {
+    /** Localização lida pelo navegador do celular só no momento da marcação (ADR 0020). */
+    public record Localizacao(@NotNull @jakarta.validation.constraints.DecimalMin("-90") @jakarta.validation.constraints.DecimalMax("90") Double latitude,
+                              @NotNull @jakarta.validation.constraints.DecimalMin("-180") @jakarta.validation.constraints.DecimalMax("180") Double longitude,
+                              @jakarta.validation.constraints.PositiveOrZero Double precisao) {
+    }
+
+    /** @param offline true se o navegador guardou a marcação na fila por falta de rede */
+    public record NovoRegistro(@NotNull UUID id, @NotNull TipoRegistro tipo, @NotNull Instant momento,
+                               Boolean offline, @Valid Localizacao localizacao) {
     }
 
     public record Lote(@NotEmpty @Size(max = PontoService.TAMANHO_MAXIMO_LOTE) List<@Valid @NotNull NovoRegistro> registros) {
@@ -54,8 +62,56 @@ public class PontoController {
                                  boolean consentimento) {
     }
 
+    /** minutos só para abono de algumas horas num único dia. */
+    public record PedidoAusencia(@NotNull br.com.pontoeletronico.dominio.AusenciaRepository.Tipo tipo,
+                                 @NotNull LocalDate inicio, @NotNull LocalDate fim,
+                                 @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(720) Integer minutos,
+                                 @NotBlank @Size(max = 500) String motivo) {
+        public br.com.pontoeletronico.servico.AusenciaService.Pedido paraServico() {
+            return new br.com.pontoeletronico.servico.AusenciaService.Pedido(tipo, inicio, fim, minutos, motivo);
+        }
+    }
+
+    public record Resposta(@NotNull Boolean deAcordo, @Size(max = 500) String contestacao) {
+    }
+
+    public record TrocaPin(@Size(max = 8) String pinAtual, @NotBlank @Size(max = 8) String novoPin) {
+    }
+
+    /**
+     * @param entradaPrevista usada nos lembretes ("você ainda não registrou a entrada")
+     * @param cargaDiariaMinutos jornada do dia na escala vigente (anel e previsão de saída)
+     * @param pontoCelular    o RH liberou o ponto pelo celular (com a área {@code areaNome})
+     */
+    public record MeuAcesso(boolean temPin, long bancoDeHorasMin, java.time.LocalTime entradaPrevista,
+                            br.com.pontoeletronico.jornada.Escala escala, String escalaDescricao,
+                            int cargaDiariaMinutos, boolean noturna, boolean pontoCelular, String areaNome,
+                            Integer areaRaioM) {
+    }
+
     private final PontoService ponto;
     private final JornadaService jornada;
+    private br.com.pontoeletronico.servico.AusenciaService ausencias;
+    private br.com.pontoeletronico.servico.FechamentoService fechamentos;
+    private br.com.pontoeletronico.servico.ComprovanteService comprovantes;
+    private br.com.pontoeletronico.servico.CadastroService cadastro;
+    private br.com.pontoeletronico.servico.CalendarioService calendario;
+    private br.com.pontoeletronico.seguranca.LimitadorTentativas limitador;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void fase7(br.com.pontoeletronico.servico.AusenciaService ausencias,
+               br.com.pontoeletronico.servico.FechamentoService fechamentos,
+               br.com.pontoeletronico.servico.ComprovanteService comprovantes,
+               br.com.pontoeletronico.servico.CadastroService cadastro,
+               br.com.pontoeletronico.servico.CalendarioService calendario,
+               br.com.pontoeletronico.seguranca.LimitadorTentativas limitador) {
+        this.ausencias = ausencias;
+        this.fechamentos = fechamentos;
+        this.comprovantes = comprovantes;
+        this.cadastro = cadastro;
+        this.calendario = calendario;
+        this.limitador = limitador;
+    }
     private final AjusteService ajustes;
     private final DispositivoService dispositivo;
     private final FacialService facial;
@@ -73,7 +129,9 @@ public class PontoController {
     @PostMapping("/api/ponto/registros")
     public List<PontoService.Resultado> registrar(UsuarioAutenticado eu, @Valid @RequestBody Lote lote) {
         return ponto.registrar(eu, lote.registros().stream()
-                .map(r -> new PontoService.NovoRegistro(r.id(), r.tipo(), r.momento()))
+                .map(r -> new PontoService.NovoRegistro(r.id(), r.tipo(), r.momento(), r.offline(),
+                        r.localizacao() == null ? null : new PontoService.Local(r.localizacao().latitude(),
+                                r.localizacao().longitude(), r.localizacao().precisao())))
                 .toList());
     }
 
@@ -128,6 +186,88 @@ public class PontoController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void apagarFacial(UsuarioAutenticado eu) {
         facial.apagar(eu.empresaId(), eu.exigirColaborador());
+    }
+
+    // ---- Férias, atestados e abonos ----
+
+    @GetMapping("/api/ponto/ausencias")
+    public List<Visoes.AusenciaVisao> minhasAusencias(UsuarioAutenticado eu) {
+        return ausencias.minhas(eu).stream().map(Visoes.AusenciaVisao::de).toList();
+    }
+
+    @PostMapping("/api/ponto/ausencias")
+    @ResponseStatus(HttpStatus.CREATED)
+    public Visoes.AusenciaVisao pedirAusencia(UsuarioAutenticado eu, @Valid @RequestBody PedidoAusencia pedido) {
+        return Visoes.AusenciaVisao.de(ausencias.solicitar(eu, pedido.paraServico()));
+    }
+
+    @PostMapping("/api/ponto/ausencias/{id}/cancelamento")
+    public Visoes.AusenciaVisao cancelarAusencia(UsuarioAutenticado eu, @org.springframework.web.bind.annotation.PathVariable UUID id) {
+        return Visoes.AusenciaVisao.de(ausencias.cancelar(eu, id));
+    }
+
+    // ---- Fechamento do mês: "de acordo" do colaborador ----
+
+    @GetMapping("/api/ponto/fechamentos")
+    public List<Visoes.FechamentoVisao> meusFechamentos(UsuarioAutenticado eu) {
+        return fechamentos.doColaborador(eu, eu.exigirColaborador()).stream().map(Visoes.FechamentoVisao::de).toList();
+    }
+
+    @PostMapping("/api/ponto/fechamentos/{id}/resposta")
+    public Visoes.FechamentoVisao responderFechamento(UsuarioAutenticado eu,
+                                                      @org.springframework.web.bind.annotation.PathVariable UUID id,
+                                                      @Valid @RequestBody Resposta corpo) {
+        return Visoes.FechamentoVisao.de(fechamentos.responder(eu, id, corpo.deAcordo(), corpo.contestacao()));
+    }
+
+    // ---- Comprovante de marcação (Portaria 671/2021) ----
+
+    @GetMapping("/api/ponto/comprovantes/{registroId}")
+    public br.com.pontoeletronico.servico.ComprovanteService.Comprovante comprovante(
+            UsuarioAutenticado eu, @org.springframework.web.bind.annotation.PathVariable UUID registroId) {
+        return comprovantes.meu(eu, registroId);
+    }
+
+    /** O mesmo comprovante em PDF assinado (PAdES), para o trabalhador guardar (art. 80). */
+    @GetMapping("/api/ponto/comprovantes/{registroId}/pdf")
+    public org.springframework.http.ResponseEntity<byte[]> comprovantePdf(
+            UsuarioAutenticado eu, @org.springframework.web.bind.annotation.PathVariable UUID registroId) {
+        return Visoes.pdf(comprovantes.pdf(comprovantes.meu(eu, registroId)));
+    }
+
+    // ---- Meu acesso: PIN criado pelo próprio colaborador ----
+
+    @GetMapping("/api/ponto/acesso")
+    public MeuAcesso meuAcesso(UsuarioAutenticado eu) {
+        UUID colaboradorId = eu.exigirColaborador();
+        br.com.pontoeletronico.dominio.Colaborador c = cadastro.buscarColaborador(eu.empresaId(), colaboradorId);
+        return new MeuAcesso(cadastro.temPin(colaboradorId), fechamentos.bancoDeHoras(colaboradorId),
+                c.getEntradaPrevista() != null ? c.getEntradaPrevista() : c.getEscala().entradaPadrao(),
+                c.getEscala(), c.getEscala().descricao(), c.getEscala().cargaDiariaMinutos(), c.getEscala().noturna(),
+                c.isPontoCelular(), c.getAreaNome(), c.getAreaRaioM());
+    }
+
+    @PutMapping("/api/ponto/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void trocarPin(UsuarioAutenticado eu, @Valid @RequestBody TrocaPin corpo) {
+        String chave = "pin:" + eu.usuarioId();
+        limitador.verificar(chave);
+        try {
+            cadastro.trocarMeuPin(eu.empresaId(), eu.exigirColaborador(), corpo.pinAtual(), corpo.novoPin());
+            limitador.registrarSucesso(chave);
+        } catch (ErroApi e) {
+            if (e.status() == HttpStatus.FORBIDDEN) {
+                limitador.registrarFalha(chave);
+            }
+            throw e;
+        }
+    }
+
+    // ---- Calendário (leitura para todos; o RH edita em /api/rh/feriados) ----
+
+    @GetMapping("/api/ponto/calendario")
+    public br.com.pontoeletronico.servico.CalendarioService.Ano calendario(UsuarioAutenticado eu, @RequestParam int ano) {
+        return calendario.ano(eu.empresaId(), ano);
     }
 
     @PostMapping("/api/dispositivo/heartbeat")

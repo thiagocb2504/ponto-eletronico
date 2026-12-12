@@ -78,6 +78,10 @@ public class Usuario {
         return ativo;
     }
 
+    public void alterarPerfil(Perfil novo) {
+        this.perfil = java.util.Objects.requireNonNull(novo);
+    }
+
     public void desativar() {
         this.ativo = false;
     }

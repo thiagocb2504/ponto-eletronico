@@ -32,12 +32,30 @@ services:
       DB_SENHA: ${DB_SENHA}
       PONTO_JWT_SEGREDO: ${PONTO_JWT_SEGREDO:?defina PONTO_JWT_SEGREDO no .env (ao menos 32 bytes)}
       PONTO_CHAVE_BIOMETRIA: ${PONTO_CHAVE_BIOMETRIA:?defina PONTO_CHAVE_BIOMETRIA no .env (openssl rand -base64 32)}
+      PONTO_CHAVE_DADOS: ${PONTO_CHAVE_DADOS:?defina PONTO_CHAVE_DADOS no .env (openssl rand -base64 32, diferente da biométrica)}
+      PONTO_REP_INPI: ${PONTO_REP_INPI:-}
+      PONTO_REP_DESENVOLVEDOR_CNPJ: ${PONTO_REP_DESENVOLVEDOR_CNPJ:-}
+      PONTO_REP_DESENVOLVEDOR_NOME: ${PONTO_REP_DESENVOLVEDOR_NOME:-}
+      PONTO_REP_DESENVOLVEDOR_EMAIL: ${PONTO_REP_DESENVOLVEDOR_EMAIL:-}
+      PONTO_REP_CERTIFICADO: ${PONTO_REP_CERTIFICADO:-}
+      PONTO_REP_CERTIFICADO_SENHA: ${PONTO_REP_CERTIFICADO_SENHA:-}
       PONTO_BOOTSTRAP_EMPRESA_NOME: ${PONTO_BOOTSTRAP_EMPRESA_NOME:-}
       PONTO_BOOTSTRAP_EMPRESA_CNPJ: ${PONTO_BOOTSTRAP_EMPRESA_CNPJ:-}
       PONTO_BOOTSTRAP_RH_NOME: ${PONTO_BOOTSTRAP_RH_NOME:-}
       PONTO_BOOTSTRAP_RH_EMAIL: ${PONTO_BOOTSTRAP_RH_EMAIL:-}
       PONTO_BOOTSTRAP_RH_SENHA: ${PONTO_BOOTSTRAP_RH_SENHA:-}
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    healthcheck:
+      # Sem curl na imagem: o bash da imagem (/dev/tcp) confere a prontidão na porta de gestão.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    volumes:
+      # Certificado ICP-Brasil do REP-P (opcional): coloque em infra/segredos/ e aponte PONTO_REP_CERTIFICADO
+      # para /run/segredos/<arquivo>.p12.
+      - ./segredos:/run/segredos:ro
 
   caddy:
     # Caddy com a interface web (React) já compilada em /srv/web.
@@ -56,7 +74,31 @@ services:
       - dados-caddy:/data
       - config-caddy:/config
 
+  # Monitoramento opcional: docker compose --profile monitoramento up -d
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoramento"]
+    restart: unless-stopped
+    volumes:
+      - ./monitoramento/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoramento/alertas.yml:/etc/prometheus/alertas.yml:ro
+      - dados-prometheus:/prometheus
+    # Sem porta publicada: acesse por túnel SSH (ssh -L 9090:localhost:9090) se precisar da interface.
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: ["monitoramento"]
+    restart: unless-stopped
+    volumes:
+      - ./monitoramento/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+
+  blackbox:
+    image: prom/blackbox-exporter:v0.27.0
+    profiles: ["monitoramento"]
+    restart: unless-stopped
+
 volumes:
+  dados-prometheus:
   dados-postgres:
   dados-caddy:
   config-caddy:

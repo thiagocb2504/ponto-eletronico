@@ -51,10 +51,25 @@ export function minutoNoFuso(iso: string | Date, fuso: string): number {
  * Reconstrói o dia a partir das marcações (mesma lógica do backend, mas só para exibir).
  * `agora` só é usado se o dia ainda estiver aberto (hoje): estende o segmento em andamento até agora.
  */
-export function resumirDia(marcas: readonly MarcaDoDia[], fuso: string, agora: Date | null, cargaMin = 480): ResumoDoDia {
+/**
+ * Minuto contado a partir da meia-noite de `diaBase` (no turno noturno, a madrugada seguinte passa de 1440).
+ * Sem `diaBase`, é o minuto do próprio dia.
+ */
+export function minutoDesde(iso: string | Date, fuso: string, diaBase?: string): number {
+  const minuto = minutoNoFuso(iso, fuso);
+  if (!diaBase) {
+    return minuto;
+  }
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: fuso }).format(typeof iso === 'string' ? new Date(iso) : iso);
+  const dias = Math.round((Date.parse(dia) - Date.parse(diaBase)) / 86_400_000);
+  return minuto + dias * 24 * 60;
+}
+
+export function resumirDia(marcas: readonly MarcaDoDia[], fuso: string, agora: Date | null, cargaMin = 480,
+  diaBase?: string): ResumoDoDia {
   const validas = marcas.filter((m) => !m.desconsiderada).slice().sort((a, b) => a.momento.localeCompare(b.momento));
   const comMinuto = marcas.slice().sort((a, b) => a.momento.localeCompare(b.momento))
-    .map((m) => ({ ...m, minuto: minutoNoFuso(m.momento, fuso) }));
+    .map((m) => ({ ...m, minuto: minutoDesde(m.momento, fuso, diaBase) }));
   const segmentos: Segmento[] = [];
   let aberto: { tipo: Segmento['tipo']; inicio: number; momento: string } | null = null;
 
@@ -66,7 +81,7 @@ export function resumirDia(marcas: readonly MarcaDoDia[], fuso: string, agora: D
   };
 
   for (const m of validas) {
-    const minuto = minutoNoFuso(m.momento, fuso);
+    const minuto = minutoDesde(m.momento, fuso, diaBase);
     const atual: { tipo: Segmento['tipo'] } | null = aberto;
     switch (m.tipo) {
       case 'ENTRADA':
@@ -96,7 +111,7 @@ export function resumirDia(marcas: readonly MarcaDoDia[], fuso: string, agora: D
 
   const aindaAberto = aberto as { tipo: Segmento['tipo']; inicio: number; momento: string } | null;
   if (aindaAberto && agora) {
-    const agoraMin = minutoNoFuso(agora, fuso);
+    const agoraMin = minutoDesde(agora, fuso, diaBase);
     if (agoraMin > aindaAberto.inicio) {
       segmentos.push({ tipo: aindaAberto.tipo, inicio: aindaAberto.inicio, fim: agoraMin, emAndamento: true });
     }
@@ -130,7 +145,8 @@ export function janelaDoDia(minutos: number[], inicioPadrao = 6 * 60, fimPadrao 
   }
   const inicio = Math.min(inicioPadrao, Math.floor((Math.min(...minutos) - 30) / 60) * 60);
   const fim = Math.max(fimPadrao, Math.ceil((Math.max(...minutos) + 30) / 60) * 60);
-  return [Math.max(0, inicio), Math.min(24 * 60, fim)];
+  // Até 48 h: no turno noturno a madrugada seguinte continua no mesmo dia de trabalho.
+  return [Math.max(0, inicio), Math.min(48 * 60, fim)];
 }
 
 /** Iniciais e um tom estável (1–4) para o avatar. */

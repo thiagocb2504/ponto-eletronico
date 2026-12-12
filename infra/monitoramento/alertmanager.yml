@@ -1,0 +1,11 @@
+# Para onde vão os alertas. Troque o webhook pelo do seu canal (Slack, Teams, Discord, ntfy.sh...).
+route:
+  receiver: equipe
+  group_by: [alertname]
+  repeat_interval: 4h
+
+receivers:
+  - name: equipe
+    webhook_configs:
+      - url: "https://ntfy.sh/TROQUE-POR-UM-TOPICO-SECRETO"
+        send_resolved: true

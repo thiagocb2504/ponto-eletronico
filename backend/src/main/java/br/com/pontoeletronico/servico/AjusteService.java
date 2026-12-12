@@ -26,9 +26,15 @@ public class AjusteService {
     private final RegistroPontoRepository registros;
     private final GravadorRegistroPonto gravador;
     private final Clock relogio;
+    private final EquipeService equipe;
+    private final FechamentoService fechamento;
+    private final PontoService ponto;
 
     public AjusteService(AjusteRepository ajustes, RegistroPontoRepository registros, GravadorRegistroPonto gravador,
-                         Clock relogio) {
+                         Clock relogio, EquipeService equipe, FechamentoService fechamento, PontoService ponto) {
+        this.equipe = equipe;
+        this.fechamento = fechamento;
+        this.ponto = ponto;
         this.ajustes = ajustes;
         this.registros = registros;
         this.gravador = gravador;
@@ -41,6 +47,7 @@ public class AjusteService {
         if (momento.isAfter(relogio.instant())) {
             throw ErroApi.invalido("Não é possível incluir marcação no futuro");
         }
+        exigirMesAberto(eu.empresaId(), colaboradorId, momento);
         return ajustes.save(Ajuste.inclusao(eu.empresaId(), colaboradorId, tipo, momento, justificativa,
                 relogio.instant()));
     }
@@ -48,9 +55,10 @@ public class AjusteService {
     @Transactional
     public Ajuste solicitarDesconsideracao(UsuarioAutenticado eu, UUID registroId, String justificativa) {
         UUID colaboradorId = eu.exigirColaborador();
-        registros.findById(registroId)
+        var registro = registros.findById(registroId)
                 .filter(r -> r.getEmpresaId().equals(eu.empresaId()) && r.getColaboradorId().equals(colaboradorId))
                 .orElseThrow(() -> ErroApi.naoEncontrado("Registro"));
+        exigirMesAberto(eu.empresaId(), colaboradorId, registro.getMomento());
         return ajustes.save(Ajuste.desconsideracao(eu.empresaId(), colaboradorId, registroId, justificativa,
                 relogio.instant()));
     }
@@ -65,15 +73,35 @@ public class AjusteService {
         return ajustes.findByEmpresaIdAndStatusOrderBySolicitadoEm(empresaId, status);
     }
 
+    /** RH: todos da empresa; gestor: só a equipe. */
+    @Transactional(readOnly = true)
+    public List<Ajuste> daEquipe(UsuarioAutenticado eu, Ajuste.Status status) {
+        java.util.Set<UUID> visiveis = equipe.idsVisiveis(eu);
+        return porStatus(eu.empresaId(), status).stream()
+                .filter(a -> visiveis == null || visiveis.contains(a.getColaboradorId()))
+                .toList();
+    }
+
+    private void exigirMesAberto(UUID empresaId, UUID colaboradorId, Instant momento) {
+        java.time.LocalDate dia = java.time.LocalDate.ofInstant(momento, ponto.zonaDa(empresaId));
+        fechamento.exigirAberto(colaboradorId, dia, dia);
+    }
+
     @Transactional
     public Ajuste decidir(UsuarioAutenticado rh, UUID ajusteId, boolean aprovado, String motivo) {
         Ajuste ajuste = ajustes.findByIdAndEmpresaId(ajusteId, rh.empresaId())
                 .orElseThrow(() -> ErroApi.naoEncontrado("Ajuste"));
+        equipe.exigir(rh, ajuste.getColaboradorId());
         if (ajuste.getColaboradorId().equals(rh.colaboradorId())) {
             throw ErroApi.proibido("Ninguém aprova o próprio ajuste");
         }
         if (ajuste.getStatus() != Ajuste.Status.PENDENTE) {
             throw ErroApi.conflito("Ajuste já decidido");
+        }
+        if (aprovado) {
+            Instant afetado = ajuste.getTipo() == Ajuste.Tipo.INCLUSAO ? ajuste.getNovoMomento()
+                    : registros.findById(ajuste.getRegistroId()).map(r -> r.getMomento()).orElseThrow();
+            exigirMesAberto(ajuste.getEmpresaId(), ajuste.getColaboradorId(), afetado);
         }
         ajuste.decidir(aprovado, rh.usuarioId(), motivo, relogio.instant());
         if (aprovado && ajuste.getTipo() == Ajuste.Tipo.INCLUSAO) {

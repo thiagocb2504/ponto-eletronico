@@ -25,8 +25,20 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class CadastroService {
 
+    /**
+     * @param cpf         opcional no cadastro, mas exigido pela Portaria 671 no comprovante e no AFD: guardado como
+     *                    hash (login) e cifrado (documentos)
+     * @param escala      null: 8 h 5x2
+     * @param inicioCiclo primeiro dia de trabalho, só na 12x36
+     */
     public record NovoColaborador(String nome, String email, String senha, Perfil perfil, String matricula,
-                                  String cargo, LocalDate dataAdmissao, LocalTime entradaPrevista) {
+                                  String cargo, LocalDate dataAdmissao, LocalTime entradaPrevista, String cpf,
+                                  br.com.pontoeletronico.jornada.Escala escala, LocalDate inicioCiclo) {
+
+        public NovoColaborador(String nome, String email, String senha, Perfil perfil, String matricula,
+                               String cargo, LocalDate dataAdmissao, LocalTime entradaPrevista) {
+            this(nome, email, senha, perfil, matricula, cargo, dataAdmissao, entradaPrevista, null, null, null);
+        }
     }
 
     public record ColaboradorCriado(Usuario usuario, Colaborador colaborador) {
@@ -41,10 +53,30 @@ public class CadastroService {
     private final CredencialRepository credenciais;
     private final DispositivoRepository dispositivos;
     private final PasswordEncoder codificador;
+    private final br.com.pontoeletronico.dominio.CodigoAcessoRepository codigos;
+    private final java.time.Clock relogio;
+    private br.com.pontoeletronico.seguranca.CofreDados cofreDados;
+    private br.com.pontoeletronico.rep.RegistradorRep rep;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void fase8(br.com.pontoeletronico.seguranca.CofreDados cofreDados, br.com.pontoeletronico.rep.RegistradorRep rep) {
+        this.cofreDados = cofreDados;
+        this.rep = rep;
+    }
+
+    /** Validade do código de primeiro acesso. */
+    static final java.time.Duration VALIDADE_CODIGO = java.time.Duration.ofHours(48);
+    private static final java.security.SecureRandom ALEATORIO = new java.security.SecureRandom();
+
+    public record CodigoGerado(String codigo, java.time.Instant expiraEm) {
+    }
 
     public CadastroService(UsuarioRepository usuarios, ColaboradorRepository colaboradores,
                            CredencialRepository credenciais, DispositivoRepository dispositivos,
-                           PasswordEncoder codificador) {
+                           PasswordEncoder codificador, br.com.pontoeletronico.dominio.CodigoAcessoRepository codigos,
+                           java.time.Clock relogio) {
+        this.codigos = codigos;
+        this.relogio = relogio;
         this.usuarios = usuarios;
         this.colaboradores = colaboradores;
         this.credenciais = credenciais;
@@ -66,9 +98,22 @@ public class CadastroService {
         String hash = dados.senha() == null || dados.senha().isBlank() ? null : codificador.encode(dados.senha());
         Perfil perfil = dados.perfil() == null ? Perfil.COLABORADOR : dados.perfil();
         Usuario usuario = usuarios.save(new Usuario(empresaId, dados.nome(), dados.email(), hash, perfil));
+        String cpf = dados.cpf() == null || dados.cpf().isBlank() ? null
+                : validarCredencial(TipoCredencial.CPF, dados.cpf());
         Colaborador colaborador = colaboradores.save(new Colaborador(empresaId, usuario.getId(), dados.matricula(),
                 dados.cargo(), dados.dataAdmissao(),
                 JornadaPadrao.CARGA_DIARIA_MINUTOS, JornadaPadrao.DIAS_TRABALHO, dados.entradaPrevista()));
+        if (dados.escala() != null) {
+            try {
+                colaborador.definirEscala(dados.escala(), dados.entradaPrevista(), dados.inicioCiclo());
+            } catch (IllegalArgumentException e) {
+                throw ErroApi.invalido("Na escala 12x36, informe o primeiro dia de trabalho do ciclo");
+            }
+        }
+        if (cpf != null) {
+            colaboradores.flush();
+            definirCredencial(empresaId, colaborador.getId(), TipoCredencial.CPF, cpf);
+        }
         return new ColaboradorCriado(usuario, colaborador);
     }
 
@@ -82,6 +127,25 @@ public class CadastroService {
             credenciais.saveAndFlush(antiga); // libera o índice único parcial antes da nova inserção
         });
         credenciais.save(Credencial.comHash(empresaId, colaborador.getId(), tipo, codificador.encode(normalizado)));
+        if (tipo == TipoCredencial.CPF) {
+            guardarCpf(colaborador, normalizado);
+        }
+    }
+
+    /** CPF cifrado para comprovante, AFD e AEJ (ADR 0019) e registro tipo 5 (inclusão/alteração) no AFD. */
+    private void guardarCpf(Colaborador colaborador, String cpf) {
+        if (cpf.equals(cofreDados.decifrarCpf(colaborador.getId(), colaborador.getCpfCifrado()))) {
+            return;
+        }
+        colaborador.guardarCpf(cofreDados.cifrarCpf(colaborador.getId(), cpf));
+        String nome = usuarios.findById(colaborador.getUsuarioId()).map(Usuario::getNome).orElse(colaborador.getMatricula());
+        rep.registrarEmpregado(colaborador, nome, 'A', null);
+    }
+
+    /** Quem entrou pelo CPF antes da fase 8 passa a ter a cópia cifrada sem o RH redigitar. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void guardarCpfSeAusente(UUID colaboradorId, String cpf) {
+        colaboradores.findById(colaboradorId).filter(c -> !c.temCpf()).ifPresent(c -> guardarCpf(c, cpf));
     }
 
     @Transactional
@@ -107,8 +171,82 @@ public class CadastroService {
         colaborador.desligar(data);
         usuarios.findById(colaborador.getUsuarioId()).ifPresent(Usuario::desativar);
         credenciais.eliminarTemplatesFaciais(colaborador.getId());
+        rep.registrarEmpregado(colaborador, usuarios.findById(colaborador.getUsuarioId()).map(Usuario::getNome)
+                .orElse(colaborador.getMatricula()), 'E', null);
         credenciais.findByColaboradorIdAndAtivoTrue(colaborador.getId()).forEach(Credencial::desativar);
         dispositivos.findByColaboradorIdAndAtivoTrue(colaborador.getId()).forEach(Dispositivo::desativar);
+    }
+
+    /**
+     * Código de primeiro acesso (8 dígitos, uso único, 48 h): o RH entrega à pessoa, que cria o próprio PIN no
+     * computador autorizado. Só o hash fica guardado; o código em claro aparece uma vez, nesta resposta.
+     */
+    @Transactional
+    public CodigoGerado gerarCodigoAcesso(UUID empresaId, UUID colaboradorId, UUID rhUsuarioId) {
+        Colaborador colaborador = buscarColaborador(empresaId, colaboradorId);
+        if (!colaborador.ativoEm(java.time.LocalDate.now(relogio))) {
+            throw ErroApi.conflito("Colaborador desligado");
+        }
+        String codigo = String.format("%08d", ALEATORIO.nextInt(100_000_000));
+        java.time.Instant agora = relogio.instant();
+        java.time.Instant expira = agora.plus(VALIDADE_CODIGO);
+        codigos.substituir(empresaId, colaborador.getId(), codificador.encode(codigo), rhUsuarioId, agora, expira);
+        return new CodigoGerado(codigo, expira);
+    }
+
+    /** O próprio colaborador troca o PIN. Se já tem um, confirma o atual (a sessão pode ter sido aberta por outro). */
+    @Transactional
+    public void trocarMeuPin(UUID empresaId, UUID colaboradorId, String pinAtual, String novoPin) {
+        credenciais.findByColaboradorIdAndTipoAndAtivoTrue(colaboradorId, TipoCredencial.PIN).ifPresent(atual -> {
+            if (pinAtual == null || !codificador.matches(TipoCredencial.PIN.normalizar(pinAtual), atual.getValorHash())) {
+                throw ErroApi.proibido("PIN atual não confere");
+            }
+        });
+        definirCredencial(empresaId, colaboradorId, TipoCredencial.PIN, novoPin);
+    }
+
+    public boolean temPin(UUID colaboradorId) {
+        return credenciais.findByColaboradorIdAndTipoAndAtivoTrue(colaboradorId, TipoCredencial.PIN).isPresent();
+    }
+
+    /** RH muda o perfil (ex.: promove a gestor). Ninguém muda o próprio perfil, para não se trancar fora. */
+    @Transactional
+    public void definirPerfil(UUID empresaId, UUID colaboradorId, Perfil perfil, UUID rhUsuarioId) {
+        Colaborador colaborador = buscarColaborador(empresaId, colaboradorId);
+        Usuario usuario = usuarios.findByIdAndEmpresaId(colaborador.getUsuarioId(), empresaId)
+                .orElseThrow(() -> ErroApi.naoEncontrado("Usuário"));
+        if (usuario.getId().equals(rhUsuarioId)) {
+            throw ErroApi.proibido("Você não pode mudar o próprio perfil");
+        }
+        if (usuario.getPerfil() == Perfil.GESTOR && perfil != Perfil.GESTOR
+                && !colaboradores.findByEmpresaIdAndGestorIdOrderByMatricula(empresaId, colaboradorId).isEmpty()) {
+            throw ErroApi.conflito("Esta pessoa ainda gerencia uma equipe: mude o gestor dela antes");
+        }
+        usuario.alterarPerfil(perfil);
+    }
+
+    /** Define quem aprova os pedidos do colaborador. O gestor precisa ter o perfil GESTOR; sem ciclos. */
+    @Transactional
+    public void definirGestor(UUID empresaId, UUID colaboradorId, UUID gestorId) {
+        Colaborador colaborador = buscarColaborador(empresaId, colaboradorId);
+        if (gestorId != null) {
+            Colaborador gestor = buscarColaborador(empresaId, gestorId);
+            Usuario u = usuarios.findByIdAndEmpresaId(gestor.getUsuarioId(), empresaId)
+                    .orElseThrow(() -> ErroApi.naoEncontrado("Usuário"));
+            if (u.getPerfil() != Perfil.GESTOR) {
+                throw ErroApi.invalido("Escolha uma pessoa com perfil de gestor");
+            }
+            if (gestorId.equals(colaboradorId)) {
+                throw ErroApi.invalido("Ninguém é gestor de si mesmo");
+            }
+            for (UUID acima = gestor.getGestorId(); acima != null;
+                 acima = colaboradores.findById(acima).map(Colaborador::getGestorId).orElse(null)) {
+                if (acima.equals(colaboradorId)) {
+                    throw ErroApi.invalido("Isso criaria um ciclo de gestores");
+                }
+            }
+        }
+        colaborador.definirGestor(gestorId);
     }
 
     public Colaborador buscarColaborador(UUID empresaId, UUID colaboradorId) {

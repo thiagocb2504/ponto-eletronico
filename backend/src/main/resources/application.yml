@@ -26,14 +26,20 @@ server:
     include-stacktrace: never
 
 management:
+  # Porta de gestão separada (8081): só a rede interna do compose alcança. O Caddy expõe só /actuator/health.
+  server:
+    port: ${PONTO_PORTA_GESTAO:8081}
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
   endpoint:
     health:
       probes:
         enabled: true
+  metrics:
+    tags:
+      application: ponto-backend
 
 ponto:
   jwt:
@@ -44,6 +50,19 @@ ponto:
     # AES-256 (32 bytes em base64) para cifrar os templates faciais: openssl rand -base64 32
     chave: ${PONTO_CHAVE_BIOMETRIA:}
     limiar: ${PONTO_LIMIAR_FACIAL:0.5}
+  dados:
+    # AES-256 (32 bytes em base64) para o CPF cifrado (comprovante, AFD e AEJ). Diferente da chave biométrica.
+    chave: ${PONTO_CHAVE_DADOS:}
+  rep:
+    # REP-P (Portaria MTP 671/2021): preencher quando o registro no INPI e o certificado ICP-Brasil existirem.
+    inpi: ${PONTO_REP_INPI:}
+    desenvolvedor-cnpj: ${PONTO_REP_DESENVOLVEDOR_CNPJ:}
+    desenvolvedor-nome: ${PONTO_REP_DESENVOLVEDOR_NOME:}
+    desenvolvedor-email: ${PONTO_REP_DESENVOLVEDOR_EMAIL:}
+    programa-nome: Ponto Eletrônico
+    programa-versao: ${PONTO_VERSAO:0.8.0}
+    certificado: ${PONTO_REP_CERTIFICADO:}
+    certificado-senha: ${PONTO_REP_CERTIFICADO_SENHA:}
   bootstrap:
     empresa-nome: ${PONTO_BOOTSTRAP_EMPRESA_NOME:}
     empresa-cnpj: ${PONTO_BOOTSTRAP_EMPRESA_CNPJ:}

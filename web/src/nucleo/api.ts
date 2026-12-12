@@ -1,9 +1,10 @@
 import { ErroHttp } from './erro-http';
 import { sair, tokenAtual } from './sessao';
 import {
-  Ajuste, Colaborador, Dispositivo, DispositivoCriado, EntradaAuditoria, EventoPonto, NavegadorAutorizado,
-  NovoColaborador, Registro, ResultadoRegistro, ResumoPeriodo, Sessao, SistemaOperacional, SituacaoFacial, StatusAjuste,
-  StatusColaborador, TipoCredencial, TipoRegistro,
+  Abrangencia, Ajuste, AreaCelular, EtapaImplantacao, ResultadoImportacao, PedidoLgpd, SituacaoTermos, TipoPedidoLgpd, Ausencia, DadosEmpresa, EscalaCatalogo, NovaEscala, SituacaoRep, VigenciaEscala, CalendarioAno, CodigoGerado, Colaborador, Comprovante, Dispositivo, DispositivoCriado,
+  EntradaAuditoria, EventoPonto, Fechamento, Feriado, LinhaFechamento, MeuAcesso, NavegadorAutorizado, NovoColaborador,
+  Pendencia, PedidoAusencia, Perfil, Registro, ResultadoFechamento, ResultadoRegistro, ResumoPeriodo, Sessao,
+  SistemaOperacional, SituacaoFacial, StatusAjuste, StatusAusencia, StatusColaborador, TipoCredencial, TipoRegistro,
 } from './tipos';
 
 type Params = Record<string, string | number>;
@@ -41,6 +42,30 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown, param
   return dados as T;
 }
 
+/**
+ * Baixa um arquivo autenticado (o token vai no cabeçalho, então não dá para usar um link simples).
+ * O nome vem do servidor (Content-Disposition) quando houver; devolve se o arquivo saiu assinado (X-Assinado).
+ */
+async function baixar(caminho: string, nome: string): Promise<{ assinado: boolean }> {
+  const token = tokenAtual();
+  const resposta = await fetch(caminho, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
+    throw new ErroHttp(0);
+  });
+  if (!resposta.ok) {
+    const corpo = await resposta.json().catch(() => undefined) as { detail?: string } | undefined;
+    throw new ErroHttp(resposta.status, corpo?.detail);
+  }
+  const disposicao = resposta.headers.get('Content-Disposition') ?? '';
+  const doServidor = /filename="?([^";]+)"?/.exec(disposicao)?.[1];
+  const url = URL.createObjectURL(await resposta.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = doServidor ?? nome;
+  a.click();
+  URL.revokeObjectURL(url);
+  return { assinado: resposta.headers.get('X-Assinado') === 'true' };
+}
+
 export const api = {
   login: (email: string, senha: string, nav?: NavegadorAutorizado | null) =>
     chamar<Sessao>('POST', '/api/auth/login', { email, senha, serial: nav?.serial, tokenDispositivo: nav?.token }),
@@ -48,9 +73,55 @@ export const api = {
   loginDispositivo: (nav: NavegadorAutorizado, tipo: TipoCredencial, valor: string) =>
     chamar<Sessao>('POST', '/api/auth/dispositivo', { serial: nav.serial, tokenDispositivo: nav.token, tipo, valor }),
 
+  /** Primeiro acesso: com o código do RH, a pessoa cria o próprio PIN no computador autorizado e já entra. */
+  primeiroAcesso: (nav: NavegadorAutorizado, codigo: string, novoPin: string) =>
+    chamar<Sessao>('POST', '/api/auth/primeiro-acesso', { serial: nav.serial, tokenDispositivo: nav.token, codigo, novoPin }),
+
+  // Equipe (RH: empresa toda; gestor: só a própria equipe)
+  status: () => chamar<StatusColaborador[]>('GET', '/api/equipe/status'),
+  colaboradores: () => chamar<Colaborador[]>('GET', '/api/equipe/colaboradores'),
+  colaborador: (id: string) => chamar<Colaborador>('GET', `/api/equipe/colaboradores/${id}`),
+  pendencias: () => chamar<Pendencia[]>('GET', '/api/equipe/pendencias'),
+  ausenciasEquipe: (status: StatusAusencia) => chamar<Ausencia[]>('GET', '/api/equipe/ausencias', undefined, { status }),
+  ausenciasDe: (id: string) => chamar<Ausencia[]>('GET', `/api/equipe/colaboradores/${id}/ausencias`),
+  fechamentosDe: (id: string) => chamar<Fechamento[]>('GET', `/api/equipe/colaboradores/${id}/fechamentos`),
+  lancarAusencia: (colaboradorId: string, ausencia: PedidoAusencia) =>
+    chamar<Ausencia>('POST', '/api/equipe/ausencias', { colaboradorId, ausencia }),
+  decidirAusencia: (id: string, aprovado: boolean, motivo?: string) =>
+    chamar<Ausencia>('POST', `/api/equipe/ausencias/${id}/decisao`, { aprovado, motivo: motivo || undefined }),
+  cancelarAusenciaEquipe: (id: string) => chamar<Ausencia>('POST', `/api/equipe/ausencias/${id}/cancelamento`),
+  comprovanteEquipe: (registroId: string) => chamar<Comprovante>('GET', `/api/equipe/comprovantes/${registroId}`),
+  comprovanteEquipePdf: (registroId: string, nsr: number) =>
+    baixar(`/api/equipe/comprovantes/${registroId}/pdf`, `comprovante-nsr-${nsr}.pdf`),
+
+  // Fase 8: empregador, Portaria 671 (AFD/AEJ), escalas e ponto pelo celular (só RH)
+  empresa: () => chamar<DadosEmpresa>('GET', '/api/rh/empresa'),
+  atualizarEmpresa: (dados: Partial<DadosEmpresa>) => chamar<DadosEmpresa>('PUT', '/api/rh/empresa', dados),
+  situacaoRep: () => chamar<SituacaoRep>('GET', '/api/rh/rep/situacao'),
+  baixarAfd: (de: string, ate: string) => baixar(`/api/rh/rep/afd?de=${de}&ate=${ate}`, `AFD-${de}-${ate}.zip`),
+  baixarAej: (de: string, ate: string) => baixar(`/api/rh/rep/aej?de=${de}&ate=${ate}`, `AEJ-${de}-${ate}.zip`),
+  escalas: () => chamar<EscalaCatalogo[]>('GET', '/api/rh/escalas'),
+  escalasDe: (id: string) => chamar<VigenciaEscala[]>('GET', `/api/rh/colaboradores/${id}/escalas`),
+  definirEscala: (id: string, escala: NovaEscala) => chamar<void>('PUT', `/api/rh/colaboradores/${id}/escala`, escala),
+  modeloImportacao: () => baixar('/api/rh/importacao/modelo', 'modelo-colaboradores.csv'),
+  importarColaboradores: (csv: string, gravar: boolean) =>
+    chamar<ResultadoImportacao>('POST', '/api/rh/importacao/colaboradores', { csv, gravar }),
+  primeirosPassos: () => chamar<EtapaImplantacao[]>('GET', '/api/rh/primeiros-passos'),
+  definirCelular: (id: string, area: AreaCelular) => chamar<void>('PUT', `/api/rh/colaboradores/${id}/celular`, area),
+
   // RH
-  status: () => chamar<StatusColaborador[]>('GET', '/api/rh/status'),
-  colaboradores: () => chamar<Colaborador[]>('GET', '/api/rh/colaboradores'),
+  adicionarFeriado: (data: string, nome: string, abrangencia: Exclude<Abrangencia, 'NACIONAL' | 'SUGESTAO'>) =>
+    chamar<Feriado>('POST', '/api/rh/feriados', { data, nome, abrangencia }),
+  removerFeriado: (id: string) => chamar<void>('DELETE', `/api/rh/feriados/${id}`),
+  painelFechamento: (competencia: string) => chamar<LinhaFechamento[]>('GET', '/api/rh/fechamentos', undefined, { competencia }),
+  fechar: (competencia: string, colaboradores: string[] = []) =>
+    chamar<ResultadoFechamento[]>('POST', '/api/rh/fechamentos', { competencia, colaboradores }),
+  reabrir: (id: string, motivo: string) => chamar<void>('POST', `/api/rh/fechamentos/${id}/reabertura`, { motivo }),
+  /** CSV da folha (com o token no cabeçalho, então baixa via fetch e vira arquivo no navegador). */
+  folha: (competencia: string) => baixar(`/api/rh/folha?competencia=${competencia}`, `folha-${competencia}.csv`),
+  gerarCodigoAcesso: (id: string) => chamar<CodigoGerado>('POST', `/api/rh/colaboradores/${id}/codigo-acesso`),
+  definirPerfil: (id: string, perfil: Perfil) => chamar<void>('PUT', `/api/rh/colaboradores/${id}/perfil`, { perfil }),
+  definirGestor: (id: string, gestorId: string | null) => chamar<void>('PUT', `/api/rh/colaboradores/${id}/gestor`, { gestorId }),
   criarColaborador: (dados: NovoColaborador) => chamar<Colaborador>('POST', '/api/rh/colaboradores', dados),
   definirCredencial: (id: string, tipo: TipoCredencial, valor: string) =>
     chamar<void>('PUT', `/api/rh/colaboradores/${id}/credenciais`, { tipo, valor }),
@@ -59,12 +130,12 @@ export const api = {
   registrarDispositivo: (colaboradorId: string, sistema: SistemaOperacional, serial: string) =>
     chamar<DispositivoCriado>('POST', '/api/rh/dispositivos', { colaboradorId, sistema, serial }),
   registrosDe: (id: string, de: string, ate: string) =>
-    chamar<Registro[]>('GET', `/api/rh/colaboradores/${id}/registros`, undefined, { de, ate }),
+    chamar<Registro[]>('GET', `/api/equipe/colaboradores/${id}/registros`, undefined, { de, ate }),
   jornadaDe: (id: string, de: string, ate: string) =>
-    chamar<ResumoPeriodo>('GET', `/api/rh/colaboradores/${id}/jornada`, undefined, { de, ate }),
-  ajustes: (status: StatusAjuste) => chamar<Ajuste[]>('GET', '/api/rh/ajustes', undefined, { status }),
+    chamar<ResumoPeriodo>('GET', `/api/equipe/colaboradores/${id}/jornada`, undefined, { de, ate }),
+  ajustes: (status: StatusAjuste) => chamar<Ajuste[]>('GET', '/api/equipe/ajustes', undefined, { status }),
   decidirAjuste: (id: string, aprovado: boolean, motivo?: string) =>
-    chamar<Ajuste>('POST', `/api/rh/ajustes/${id}/decisao`, { aprovado, motivo: motivo || undefined }),
+    chamar<Ajuste>('POST', `/api/equipe/ajustes/${id}/decisao`, { aprovado, motivo: motivo || undefined }),
   auditoria: (de: string, ate: string, limite = 1000) =>
     chamar<EntradaAuditoria[]>('GET', '/api/rh/auditoria', undefined, { de, ate, limite }),
 
@@ -76,6 +147,18 @@ export const api = {
     chamar<Ajuste>('POST', '/api/ponto/ajustes/inclusao', { tipo, momento, justificativa }),
   pedirDesconsideracao: (registroId: string, justificativa: string) =>
     chamar<Ajuste>('POST', '/api/ponto/ajustes/desconsideracao', { registroId, justificativa }),
+  minhasAusencias: () => chamar<Ausencia[]>('GET', '/api/ponto/ausencias'),
+  pedirAusencia: (pedido: PedidoAusencia) => chamar<Ausencia>('POST', '/api/ponto/ausencias', pedido),
+  cancelarAusencia: (id: string) => chamar<Ausencia>('POST', `/api/ponto/ausencias/${id}/cancelamento`),
+  meusFechamentos: () => chamar<Fechamento[]>('GET', '/api/ponto/fechamentos'),
+  responderFechamento: (id: string, deAcordo: boolean, contestacao?: string) =>
+    chamar<Fechamento>('POST', `/api/ponto/fechamentos/${id}/resposta`, { deAcordo, contestacao }),
+  comprovante: (registroId: string) => chamar<Comprovante>('GET', `/api/ponto/comprovantes/${registroId}`),
+  comprovantePdf: (registroId: string, nsr: number) =>
+    baixar(`/api/ponto/comprovantes/${registroId}/pdf`, `comprovante-nsr-${nsr}.pdf`),
+  meuAcesso: () => chamar<MeuAcesso>('GET', '/api/ponto/acesso'),
+  trocarPin: (pinAtual: string | undefined, novoPin: string) => chamar<void>('PUT', '/api/ponto/pin', { pinAtual, novoPin }),
+  calendario: (ano: number) => chamar<CalendarioAno>('GET', '/api/ponto/calendario', undefined, { ano }),
 
   // Navegador autorizado
   /** Só o vetor de 128 números calculado no navegador; a imagem nunca é enviada. */
@@ -89,7 +172,17 @@ export const api = {
 
   registrarPonto: (eventos: readonly EventoPonto[]) =>
     chamar<ResultadoRegistro[]>('POST', '/api/ponto/registros', {
-      registros: eventos.map(({ id, tipo, momento }) => ({ id, tipo, momento })),
+      registros: eventos.map(({ id, tipo, momento, offline, localizacao }) => ({ id, tipo, momento, offline, localizacao })),
     }),
   heartbeat: () => chamar<{ recebidoEm: string }>('POST', '/api/dispositivo/heartbeat'),
+
+  // LGPD (ADR 0021): qualquer pessoa logada; a fila de pedidos é do RH
+  termos: () => chamar<SituacaoTermos>('GET', '/api/conta/termos'),
+  aceitarTermos: (versao: string) => chamar<SituacaoTermos>('POST', '/api/conta/termos', { versao }),
+  baixarMeusDados: () => baixar('/api/conta/meus-dados', 'meus-dados.json'),
+  meusPedidosLgpd: () => chamar<PedidoLgpd[]>('GET', '/api/conta/pedidos-lgpd'),
+  pedirLgpd: (tipo: TipoPedidoLgpd, descricao: string) => chamar<PedidoLgpd>('POST', '/api/conta/pedidos-lgpd', { tipo, descricao }),
+  pedidosLgpdEmpresa: () => chamar<PedidoLgpd[]>('GET', '/api/rh/pedidos-lgpd'),
+  responderLgpd: (id: string, atendida: boolean, resposta: string) =>
+    chamar<PedidoLgpd>('POST', `/api/rh/pedidos-lgpd/${id}/resposta`, { atendida, resposta }),
 };

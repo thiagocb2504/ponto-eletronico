@@ -99,7 +99,9 @@ class CalculadoraJornadaTest {
 
             ResumoPeriodo resumo = calculadora().calcularPeriodo(CONTRATO_8H, SEG, TER, marcacoes);
 
-            assertThat(resumo.dias().get(0).trabalhadoMin()).isEqualTo(480);
+            // 480 de relógio; os 30 min depois das 22h valem 34 (hora noturna reduzida, CLT art. 73).
+            assertThat(resumo.dias().get(0).trabalhadoMin()).isEqualTo(484);
+            assertThat(resumo.dias().get(0).noturnoMin()).isEqualTo(34);
             assertThat(resumo.dias().get(1).trabalhadoMin()).isZero();
         }
     }
@@ -419,6 +421,106 @@ class CalculadoraJornadaTest {
         void periodoInvertidoEErro() {
             assertThatThrownBy(() -> calculadora().calcularPeriodo(CONTRATO_8H, TER, SEG, List.of()))
                     .isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("Feriados e ausências (calendário)")
+    class FeriadosEAusencias {
+
+        static final DiaEspecial NATAL = DiaEspecial.feriado("Natal");
+
+        @Test
+        @DisplayName("feriado em dia útil: sem jornada prevista, sem falta")
+        void feriadoSemMarcacaoNaoEFalta() {
+            JornadaDia dia = calculadora().calcularDia(CONTRATO_8H, SEG, List.of(), NATAL);
+            assertThat(dia.previstoMin()).isZero();
+            assertThat(dia.saldoMin()).isZero();
+            assertThat(dia.ocorrencias()).doesNotContain(Ocorrencia.FALTA);
+            assertThat(dia.tipoDia()).isEqualTo(TipoDia.FERIADO);
+            assertThat(dia.descricaoDia()).isEqualTo("Natal");
+        }
+
+        @Test
+        @DisplayName("trabalhar no feriado vira saldo positivo, alerta e extra de 100%")
+        void trabalhoNoFeriado() {
+            ResumoPeriodo r = calculadora().calcularPeriodo(CONTRATO_8H, SEG, SEG, diaPadrao(SEG),
+                    Calendario.de(java.util.Map.of(SEG, NATAL)));
+            JornadaDia dia = r.dias().get(0);
+            assertThat(dia.saldoMin()).isEqualTo(480);
+            assertThat(dia.ocorrencias()).contains(Ocorrencia.TRABALHO_EM_DIA_SEM_JORNADA);
+            assertThat(r.adicionais().extras100Min()).isEqualTo(480);
+            assertThat(r.adicionais().extras50Min()).isZero();
+        }
+
+        @Test
+        @DisplayName("férias e atestado: sem falta, abonam a jornada do dia")
+        void feriasEAtestado() {
+            Calendario c = Calendario.de(java.util.Map.of(
+                    SEG, new DiaEspecial(TipoDia.FERIAS, "Férias", 0),
+                    TER, new DiaEspecial(TipoDia.ATESTADO, "Atestado médico", 0),
+                    SAB, new DiaEspecial(TipoDia.FERIAS, "Férias", 0)));
+            ResumoPeriodo r = calculadora().calcularPeriodo(CONTRATO_8H, SEG, SAB, List.of(), c);
+            assertThat(r.faltas()).isEqualTo(3); // quarta, quinta e sexta sem marcação
+            assertThat(r.dias(TipoDia.FERIAS)).isEqualTo(2);
+            assertThat(r.dias(TipoDia.ATESTADO)).isEqualTo(1);
+            assertThat(r.abonadoMin(TipoDia.FERIAS)).isEqualTo(480); // sábado não é dia da escala
+            assertThat(r.abonadoMin(TipoDia.ATESTADO)).isEqualTo(480);
+            assertThat(r.previstoMin()).isEqualTo(3 * 480);
+        }
+
+        @Test
+        @DisplayName("abono parcial: reduz a jornada prevista e cobre a saída para a consulta")
+        void abonoParcial() {
+            List<Marcacao> meioDia = List.of(m(ENTRADA, SEG, "08:00"), m(ALMOCO_INICIO, SEG, "12:00"),
+                    m(ALMOCO_FIM, SEG, "13:00"), m(SAIDA, SEG, "15:00"));
+            JornadaDia sem = calculadora().calcularDia(CONTRATO_8H, SEG, meioDia);
+            JornadaDia com = calculadora().calcularDia(CONTRATO_8H, SEG, meioDia,
+                    new DiaEspecial(TipoDia.ABONO, "Consulta médica", 120));
+            assertThat(sem.saldoMin()).isEqualTo(-120);
+            assertThat(com.previstoMin()).isEqualTo(360);
+            assertThat(com.saldoMin()).isZero();
+            assertThat(com.tipoDia()).isEqualTo(TipoDia.ABONO);
+            assertThat(com.abonadoMin()).isEqualTo(120);
+        }
+
+        @Test
+        @DisplayName("abono parcial sem nenhuma marcação continua sendo falta")
+        void abonoParcialSemMarcacaoEFalta() {
+            JornadaDia dia = calculadora().calcularDia(CONTRATO_8H, SEG, List.of(),
+                    new DiaEspecial(TipoDia.ABONO, "Consulta", 120));
+            assertThat(dia.falta()).isTrue();
+            assertThat(dia.previstoMin()).isEqualTo(360);
+        }
+
+        @Test
+        @DisplayName("domingo de folga trabalhado é extra de 100%; sábado de folga, 50%")
+        void adicionaisDeFolga() {
+            LocalDate dom = SEG.plusDays(6);
+            List<Marcacao> fimDeSemana = new ArrayList<>();
+            fimDeSemana.addAll(List.of(m(ENTRADA, SAB, "08:00"), m(SAIDA, SAB, "10:00")));
+            fimDeSemana.addAll(List.of(m(ENTRADA, dom, "08:00"), m(SAIDA, dom, "11:00")));
+            ResumoPeriodo r = calculadora().calcularPeriodo(CONTRATO_8H, SAB, dom, fimDeSemana);
+            assertThat(r.adicionais().extras50Min()).isEqualTo(120);
+            assertThat(r.adicionais().extras100Min()).isEqualTo(180);
+            assertThat(r.dias().get(0).tipoDia()).isEqualTo(TipoDia.FOLGA);
+        }
+
+        @Test
+        @DisplayName("feriado fora do contrato não muda nada (antes da admissão)")
+        void foraDoContrato() {
+            Contrato admitidoDepois = new Contrato(480, Contrato.SEGUNDA_A_SEXTA, null, TER, null);
+            JornadaDia dia = calculadora().calcularDia(admitidoDepois, SEG, List.of(), NATAL);
+            assertThat(dia.tipoDia()).isEqualTo(TipoDia.FORA_DO_CONTRATO);
+            assertThat(dia.descricaoDia()).isNull();
+            assertThat(dia.abonadoMin()).isZero();
+        }
+
+        @Test
+        @DisplayName("só abono pode ser parcial; dia especial não pode ser trabalho")
+        void validacao() {
+            assertThatThrownBy(() -> new DiaEspecial(TipoDia.FERIAS, "x", 60)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new DiaEspecial(TipoDia.TRABALHO, "x", 0)).isInstanceOf(IllegalArgumentException.class);
         }
     }
 }

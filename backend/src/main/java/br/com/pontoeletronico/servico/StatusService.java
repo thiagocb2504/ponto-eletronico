@@ -56,6 +56,12 @@ public class StatusService {
 
     @Transactional(readOnly = true)
     public List<StatusColaborador> status(UUID empresaId) {
+        return status(empresaId, null);
+    }
+
+    /** @param visiveis null = todos da empresa; senão, só esses (equipe do gestor). */
+    @Transactional(readOnly = true)
+    public List<StatusColaborador> status(UUID empresaId, java.util.Set<UUID> visiveis) {
         ZoneId zona = ponto.zonaDa(empresaId);
         Instant agora = relogio.instant();
         LocalDate hoje = LocalDate.ofInstant(agora, zona);
@@ -73,6 +79,7 @@ public class StatusService {
 
         return colaboradores.findByEmpresaIdOrderByMatricula(empresaId).stream()
                 .filter(c -> c.ativoEm(hoje))
+                .filter(c -> visiveis == null || visiveis.contains(c.getId()))
                 .map(c -> montar(c, usuariosPorId.get(c.getUsuarioId()), ultimas.get(c.getId()),
                         heartbeats.get(c.getId()), agora))
                 .filter(Objects::nonNull)

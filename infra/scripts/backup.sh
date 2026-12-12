@@ -25,7 +25,14 @@ chmod 600 "$ARQUIVO"
 docker compose -f "$PASTA_INFRA/docker-compose.yml" exec -T postgres pg_restore --list < "$ARQUIVO" > /dev/null
 
 if [ -n "${BACKUP_DESTINO_REMOTO:-}" ]; then
-  rclone copy "$ARQUIVO" "$BACKUP_DESTINO_REMOTO"
+  # Fora da VM, o backup só sai cifrado (age): quem tem o bucket não lê os dados sem a chave privada.
+  if [ -z "${BACKUP_AGE_DESTINATARIO:-}" ]; then
+    echo "$(date -u +%FT%TZ) ERRO: defina BACKUP_AGE_DESTINATARIO (age-keygen) para copiar o backup para fora da VM" >&2
+    exit 1
+  fi
+  age -r "$BACKUP_AGE_DESTINATARIO" -o "$ARQUIVO.age" "$ARQUIVO"
+  rclone copy "$ARQUIVO.age" "$BACKUP_DESTINO_REMOTO"
+  rm -f "$ARQUIVO.age"
 fi
 
 find "$PASTA_BACKUP" -name 'ponto-*.dump' -mtime +"$RETENCAO_DIAS" -delete

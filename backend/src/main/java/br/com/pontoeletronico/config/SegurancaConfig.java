@@ -27,7 +27,8 @@ import org.springframework.security.web.SecurityFilterChain;
 
 /**
  * API sem estado: JWT HS256 assinado pelo próprio backend (ADR 0003).
- * Perfil RH acessa /api/rh/**; qualquer usuário autenticado acessa /api/ponto/** (o serviço exige
+ * Perfil RH acessa /api/rh/**; RH e GESTOR acessam /api/equipe/** (o serviço limita o gestor à própria equipe);
+ * qualquer usuário autenticado acessa /api/ponto/** (o serviço exige
  * que a conta tenha registro de colaborador).
  */
 @Configuration
@@ -40,10 +41,14 @@ public class SegurancaConfig {
                 .cors(Customizer.withDefaults())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/dispositivo", "/api/auth/facial").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/dispositivo", "/api/auth/facial",
+                                "/api/auth/primeiro-acesso").permitAll()
                         .requestMatchers("/actuator/health/**").permitAll()
+                        // Só na porta de gestão (8081), que não é publicada nem passa pelo Caddy.
+                        .requestMatchers("/actuator/prometheus").permitAll()
                         .requestMatchers("/api/rh/**").hasRole("RH")
-                        .requestMatchers("/api/ponto/**", "/api/dispositivo/**").authenticated()
+                        .requestMatchers("/api/equipe/**").hasAnyRole("RH", "GESTOR")
+                        .requestMatchers("/api/ponto/**", "/api/dispositivo/**", "/api/conta/**").authenticated()
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(conversor)));
         return http.build();

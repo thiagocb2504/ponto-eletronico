@@ -64,7 +64,10 @@ public class RhController {
                                   @NotBlank @Size(max = 30) String matricula,
                                   @Size(max = 120) String cargo,
                                   @NotNull LocalDate dataAdmissao,
-                                  LocalTime entradaPrevista) {
+                                  LocalTime entradaPrevista,
+                                  @Size(max = 14) String cpf,
+                                  br.com.pontoeletronico.jornada.Escala escala,
+                                  LocalDate inicioCiclo) {
     }
 
     public record NovaCredencial(@NotNull TipoCredencial tipo, @NotBlank @Size(max = 30) String valor) {
@@ -83,6 +86,35 @@ public class RhController {
     public record Decisao(@NotNull Boolean aprovado, @Size(max = 500) String motivo) {
     }
 
+    public record NovoFeriado(@NotNull LocalDate data, @NotBlank @Size(max = 120) String nome,
+                              @NotNull br.com.pontoeletronico.dominio.FeriadoRepository.Abrangencia abrangencia) {
+    }
+
+    /** colaboradores vazio = fechar todos os que estão prontos. */
+    public record PedidoFechamento(@NotNull java.time.YearMonth competencia, List<UUID> colaboradores) {
+    }
+
+    public record Reabertura(@NotBlank @Size(max = 500) String motivo) {
+    }
+
+    public record NovoPerfil(@NotNull Perfil perfil) {
+    }
+
+    public record NovoGestor(UUID gestorId) {
+    }
+
+    /** Linha do painel de fechamento, com o fechamento em formato de visão. */
+    public record LinhaFechamento(UUID colaboradorId, String nome, String matricula, Visoes.FechamentoVisao fechamento,
+                                  long trabalhadoMin, long previstoMin, long saldoPeriodoMin, long saldoAnteriorMin,
+                                  long saldoFinalMin, int faltas, int atrasos,
+                                  List<br.com.pontoeletronico.jornada.FechamentoPeriodo.Pendencia> pendencias) {
+        static LinhaFechamento de(br.com.pontoeletronico.servico.FechamentoService.Linha l) {
+            return new LinhaFechamento(l.colaboradorId(), l.nome(), l.matricula(),
+                    Visoes.FechamentoVisao.de(l.fechamento()), l.trabalhadoMin(), l.previstoMin(), l.saldoPeriodoMin(),
+                    l.saldoAnteriorMin(), l.saldoFinalMin(), l.faltas(), l.atrasos(), l.pendencias());
+        }
+    }
+
     private final CadastroService cadastro;
     private final ColaboradorRepository colaboradores;
     private final UsuarioRepository usuarios;
@@ -95,6 +127,18 @@ public class RhController {
     private final RegistroPontoRepository registrosPonto;
     private final br.com.pontoeletronico.dominio.CredencialRepository credenciais;
     private final br.com.pontoeletronico.servico.FacialService facial;
+    private br.com.pontoeletronico.servico.CalendarioService calendario;
+    private br.com.pontoeletronico.servico.FechamentoService fechamentos;
+    private br.com.pontoeletronico.servico.FolhaService folha;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void fase7(br.com.pontoeletronico.servico.CalendarioService calendario,
+               br.com.pontoeletronico.servico.FechamentoService fechamentos,
+               br.com.pontoeletronico.servico.FolhaService folha) {
+        this.calendario = calendario;
+        this.fechamentos = fechamentos;
+        this.folha = folha;
+    }
 
     public RhController(CadastroService cadastro, ColaboradorRepository colaboradores, UsuarioRepository usuarios,
                         DispositivoRepository dispositivos, PontoService ponto, JornadaService jornada,
@@ -132,7 +176,8 @@ public class RhController {
     public ColaboradorVisao criarColaborador(UsuarioAutenticado eu, @Valid @RequestBody NovoColaborador corpo) {
         CadastroService.ColaboradorCriado criado = cadastro.criarColaborador(eu.empresaId(),
                 new CadastroService.NovoColaborador(corpo.nome(), corpo.email(), corpo.senha(), corpo.perfil(),
-                        corpo.matricula(), corpo.cargo(), corpo.dataAdmissao(), corpo.entradaPrevista()));
+                        corpo.matricula(), corpo.cargo(), corpo.dataAdmissao(), corpo.entradaPrevista(), corpo.cpf(),
+                        corpo.escala(), corpo.inicioCiclo()));
         return ColaboradorVisao.de(criado.colaborador(), criado.usuario(), false);
     }
 
@@ -210,6 +255,77 @@ public class RhController {
         Map<UUID, RegistroPonto> porId = registrosPonto.findAllById(ids).stream()
                 .collect(Collectors.toMap(RegistroPonto::getId, Function.identity()));
         return lista.stream().map(a -> AjusteVisao.de(a, porId.get(a.getRegistroId()))).toList();
+    }
+
+    // ---- Acesso e equipe ----
+
+    /** Código de primeiro acesso: aparece só nesta resposta. */
+    @PostMapping("/colaboradores/{id}/codigo-acesso")
+    @ResponseStatus(HttpStatus.CREATED)
+    public br.com.pontoeletronico.servico.CadastroService.CodigoGerado codigoAcesso(UsuarioAutenticado eu,
+                                                                                @PathVariable UUID id) {
+        return cadastro.gerarCodigoAcesso(eu.empresaId(), id, eu.usuarioId());
+    }
+
+    @PutMapping("/colaboradores/{id}/perfil")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void definirPerfil(UsuarioAutenticado eu, @PathVariable UUID id, @Valid @RequestBody NovoPerfil corpo) {
+        cadastro.definirPerfil(eu.empresaId(), id, corpo.perfil(), eu.usuarioId());
+    }
+
+    @PutMapping("/colaboradores/{id}/gestor")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void definirGestor(UsuarioAutenticado eu, @PathVariable UUID id, @RequestBody NovoGestor corpo) {
+        cadastro.definirGestor(eu.empresaId(), id, corpo == null ? null : corpo.gestorId());
+    }
+
+    // ---- Calendário da empresa ----
+
+    @PostMapping("/feriados")
+    @ResponseStatus(HttpStatus.CREATED)
+    public br.com.pontoeletronico.servico.CalendarioService.FeriadoVisao novoFeriado(UsuarioAutenticado eu,
+                                                                                 @Valid @RequestBody NovoFeriado corpo) {
+        return calendario.adicionar(eu.empresaId(), corpo.data(), corpo.nome(), corpo.abrangencia());
+    }
+
+    @DeleteMapping("/feriados/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removerFeriado(UsuarioAutenticado eu, @PathVariable UUID id) {
+        calendario.remover(eu.empresaId(), id);
+    }
+
+    // ---- Fechamento do mês e folha ----
+
+    @GetMapping("/fechamentos")
+    public List<LinhaFechamento> fechamentos(UsuarioAutenticado eu, @RequestParam java.time.YearMonth competencia) {
+        return fechamentos.painel(eu, competencia).stream().map(LinhaFechamento::de).toList();
+    }
+
+    @PostMapping("/fechamentos")
+    public List<br.com.pontoeletronico.servico.FechamentoService.Resultado> fechar(
+            UsuarioAutenticado eu, @Valid @RequestBody PedidoFechamento corpo) {
+        if (!corpo.competencia().isBefore(java.time.YearMonth.from(java.time.LocalDate.now(ponto.zonaDa(eu.empresaId()))))) {
+            throw ErroApi.invalido("Só é possível fechar meses que já terminaram");
+        }
+        return fechamentos.fechar(eu, corpo.competencia(), corpo.colaboradores());
+    }
+
+    @PostMapping("/fechamentos/{id}/reabertura")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reabrir(UsuarioAutenticado eu, @PathVariable UUID id, @Valid @RequestBody Reabertura corpo) {
+        fechamentos.reabrir(eu, id, corpo.motivo());
+    }
+
+    /** CSV para a folha de pagamento (Excel em português: separador ";" e BOM UTF-8). */
+    @GetMapping(value = "/folha", produces = "text/csv")
+    public org.springframework.http.ResponseEntity<byte[]> folha(UsuarioAutenticado eu,
+                                                               @RequestParam java.time.YearMonth competencia) {
+        byte[] corpo = folha.csv(eu, competencia).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"folha-" + competencia + ".csv\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(corpo);
     }
 
     // ---- Auditoria (RF13) ----

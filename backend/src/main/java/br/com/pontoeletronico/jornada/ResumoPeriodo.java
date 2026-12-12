@@ -19,6 +19,42 @@ public record ResumoPeriodo(LocalDate inicio,
         dias = List.copyOf(dias);
     }
 
+    /** Horas extras por adicional: domingo de folga e feriado trabalhados = 100% (Lei 605/1949); o resto = 50%. */
+    public record Adicionais(long extras50Min, long extras100Min) {
+    }
+
+    public Adicionais adicionais() {
+        long cinquenta = 0;
+        long cem = 0;
+        for (JornadaDia dia : dias) {
+            if (dia.parcial()) {
+                continue;
+            }
+            boolean dobrado = dia.tipoDia() == TipoDia.FERIADO
+                    || (dia.data().getDayOfWeek() == java.time.DayOfWeek.SUNDAY && dia.previstoMin() == 0);
+            if (dobrado) {
+                cem += dia.extrasMin();
+            } else {
+                cinquenta += dia.extrasMin();
+            }
+        }
+        return new Adicionais(cinquenta, cem);
+    }
+
+    /** Minutos noturnos (hora reduzida) dos dias fechados: base do adicional noturno de 20% (CLT art. 73). */
+    public long noturnoMin() {
+        return dias.stream().filter(d -> !d.parcial()).mapToLong(JornadaDia::noturnoMin).sum();
+    }
+
+    /** Quantos dias do período são deste tipo (ex.: dias de férias). */
+    public long dias(TipoDia tipo) {
+        return dias.stream().filter(d -> d.tipoDia() == tipo).count();
+    }
+
+    public long abonadoMin(TipoDia tipo) {
+        return dias.stream().filter(d -> d.tipoDia() == tipo).mapToLong(JornadaDia::abonadoMin).sum();
+    }
+
     public static ResumoPeriodo de(LocalDate inicio, LocalDate fim, List<JornadaDia> dias) {
         long trabalhado = 0;
         long previsto = 0;

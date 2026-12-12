@@ -1,5 +1,8 @@
 # Infraestrutura do piloto
 
+Roteiro completo de produção (servidor, segredos, rotinas, monitoramento, teste de invasão):
+[docs/operacao/producao.md](../docs/operacao/producao.md).
+
 Uma VM (2 vCPU, 4 GB, 40 GB SSD) com Docker roda tudo: API, PostgreSQL 16 e Caddy (HTTPS automático).
 O banco não publica porta; só a 80/443 do Caddy ficam abertas.
 

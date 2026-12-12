@@ -27,6 +27,14 @@ public class Empresa {
     @Column(name = "fuso_horario", nullable = false)
     private String fusoHorario;
 
+    /** Local de prestação de serviços (AFD tipo 2, comprovante). */
+    @Column(name = "local_prestacao")
+    private String localPrestacao;
+
+    /** CNO (12 dígitos) ou CAEPF (14 dígitos), quando existir. */
+    @Column(name = "cno_caepf")
+    private String cnoCaepf;
+
     protected Empresa() {
     }
 
@@ -46,6 +54,31 @@ public class Empresa {
 
     public String getCnpj() {
         return cnpj;
+    }
+
+    public String getLocalPrestacao() {
+        return localPrestacao;
+    }
+
+    public String getCnoCaepf() {
+        return cnoCaepf;
+    }
+
+    public String getFusoHorario() {
+        return fusoHorario;
+    }
+
+    /** Dados do empregador (assistente de configuração e RH). */
+    public void atualizar(String nome, String localPrestacao, String cnoCaepf, String fusoHorario) {
+        if (nome != null && !nome.isBlank()) {
+            this.nome = nome.trim();
+        }
+        this.localPrestacao = localPrestacao == null || localPrestacao.isBlank() ? null : localPrestacao.trim();
+        String cno = cnoCaepf == null ? "" : cnoCaepf.replaceAll("\\D", "");
+        this.cnoCaepf = cno.isEmpty() ? null : cno;
+        if (fusoHorario != null && !fusoHorario.isBlank()) {
+            this.fusoHorario = ZoneId.of(fusoHorario).getId();
+        }
     }
 
     public ZoneId getZona() {

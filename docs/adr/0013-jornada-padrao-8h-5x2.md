@@ -1,6 +1,6 @@
 # 0013 — Jornada padrão: 8 h por dia, escala 5x2
 
-- **Status**: Aceita (decisão do dono do projeto)
+- **Status**: Substituída em parte pela [0018](0018-escalas-por-colaborador.md): 8 h 5x2 continua o padrão, mas cada pessoa pode ter outra escala
 - **Data**: 2026-12-07
 
 ## Decisão

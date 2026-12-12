@@ -6,7 +6,9 @@
   `tipos.ts` (espelho dos DTOs do backend). Estado compartilhado em `Loja` + `useSyncExternalStore`.
 - Dados da API com TanStack Query (`useQuery`); depois de alterar, `invalidateQueries` da chave afetada.
 - Horários e dias sempre no fuso da empresa (`useFuso()`), nunca no do navegador. Use `formato.ts`.
-- Jornada: 8 h/dia, 5x2, 40 h semanais, 200 h mensais para todos (`JORNADA`). Não crie campos de jornada por pessoa.
+- Jornada por escala (ADR 0018): carga do dia vem de `api.meuAcesso().cargaDiariaMinutos` (tela de ponto) ou do
+  previsto do espelho; rótulos em `componentes/escalas.tsx`. Não use `JORNADA` para previsto. Escala noturna: o dia
+  de trabalho vira ao meio-dia e a linha do tempo passa de 24 h (`resumirDia(..., diaBase)`, `minutoDesde`).
 - Sistema visual (ADR 0014): superfícies calmas (papel / grafite-floresta) + UM cartão `.heroi` verde-floresta por
   tela, com lima nos destaques. Fonte Plus Jakarta Sans (e Geist Mono para código), servidas localmente.
   Classes globais em `src/estilos.css`; `style={{}}` só para geometria de dado (largura de barra, posição na linha
@@ -33,12 +35,27 @@
 - Rosto (ADR 0015): `nucleo/facial.ts` (motor, carregado sob demanda), `nucleo/prova-de-vida.ts` (lógica pura,
   testada), `componentes/CameraFacial.tsx`. Modelos em `public/modelos` (fora do git) via `npm run modelos`.
   A câmera só liga em `CameraFacial` e sempre desliga ao sair. Nunca enviar nem guardar imagem.
+- Equipe: telas de acompanhamento usam `/api/equipe/*` (RH vê a empresa; gestor, a própria equipe). `ExigeEquipe` nas
+  rotas; o que é só do RH (cadastro, fechamento, auditoria) fica em `ExigeRh`.
+- Lembretes do colaborador: lógica pura em `nucleo/lembretes.ts` (testada); nunca bloqueiam marcação.
+- Feriado e ausência no calendário usam textura (listras) + texto, sem cor nova de dado.
+- Nunca `<select>`, `<input type="date">` nem `<input type="time">` nativos: use `<Seletor>`, `<CampoData>` e `<CampoHora>`
+  (`componentes/Seletor.tsx` e `CamposDataHora.tsx`), todos com o efeito "morph" de `componentes/Morph.tsx` (o campo
+  vira o painel e encolhe de volta; CSS próprio, inspirado no Morph Select do beui.dev, sem Motion). Calendário com
+  semana começando na segunda, feriados marcados, intervalo e teclado completo.
+  Sistemas operacionais em `componentes/sistemas.tsx` (ícones genéricos, sem logotipo de marca).
+- Busca de pessoas: `<BuscaPessoas>` (sugestões; com 1 letra só iniciais de nome/sobrenome; escolher abre a pessoa).
+- Menu lateral recolhível (só ícones, com dica), lembrado em `localStorage` (`ponto.menu`); atalho Ctrl+B.
+- "Dia a dia": todas as linhas no mesmo eixo de horas do mês (`EixoHoras`), medidor contra 8 h e saldo divergente.
 - Gráficos em `componentes/graficos.tsx` (linha do tempo, anel, calendário), lógica em `nucleo/dia.ts` (testada).
 - Responsivo: menu lateral > 900 px; abaixo, barra superior + barra inferior. Tabelas usam `.tabela.responsiva`
   com `data-rotulo` em cada célula para virar cartão no celular. Confira sempre em 1440 px e 390 px.
 - Logo: `docs/marca/logo-original.png` (lilás) e `logo-pistachio.png` (verde, gerada por `scripts/recolorir-logo.py`).
 - Sem script inline no `index.html`: o Caddy aplica CSP `script-src 'self'`.
-- Bater ponto: só em `/ponto`, com sessão de navegador autorizado (`podeBaterPonto`). Toda marcação passa pela
-  fila (`registrarPonto`) antes de ir à rede. Nunca bloqueie uma marcação: só sugira.
+- Bater ponto: só em `/ponto`, com sessão de navegador autorizado ou celular liberado (`podeBaterPonto`,
+  `marcaPeloCelular`). Toda marcação passa pela fila (`registrarPonto`) antes de ir à rede; sem rede, a fila marca
+  `offline` (AFD). No celular, `lerLocalizacao()` só no clique, com o horário do clique; sem localização, marca igual.
+  Nunca bloqueie uma marcação: só sugira.
+- Portaria 671: tela `Fiscalizacao` (RH) e comprovante com CPF, INPI, hash e "Baixar PDF" (assinado no servidor).
 - Não usar as skills/bibliotecas de 3D e animação instaladas no ambiente.
 - Atividade (fase 5): o colaborador precisa ver exatamente os mesmos dados de atividade que o RH vê.

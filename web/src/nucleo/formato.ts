@@ -1,5 +1,5 @@
 import { ErroHttp } from './erro-http';
-import { EstadoColaborador, Ocorrencia, TipoRegistro } from './tipos';
+import { Abrangencia, EstadoColaborador, Ocorrencia, SituacaoFechamento, StatusAusencia, TipoAusencia, TipoDia, TipoRegistro } from './tipos';
 
 /** 480 → "8h00"; -15 → "-0h15". */
 export function horas(minutos: number): string {
@@ -173,4 +173,89 @@ export function nomeDoMes(anoMes: string): string {
   const [ano, mes] = anoMes.split('-').map(Number);
   const nome = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(ano!, mes! - 1, 1)));
   return nome.charAt(0).toUpperCase() + nome.slice(1);
+}
+
+// ---- Fase 7 ----
+
+export const ROTULO_AUSENCIA: Record<TipoAusencia, string> = {
+  FERIAS: 'Férias',
+  ATESTADO: 'Atestado',
+  ABONO: 'Abono',
+  LICENCA: 'Licença',
+};
+
+export const ROTULO_STATUS_AUSENCIA: Record<StatusAusencia, [string, 'alerta' | 'sucesso' | 'perigo' | 'neutro']> = {
+  PENDENTE: ['Aguardando aprovação', 'alerta'],
+  APROVADA: ['Aprovada', 'sucesso'],
+  RECUSADA: ['Recusada', 'perigo'],
+  CANCELADA: ['Cancelada', 'neutro'],
+};
+
+export const ROTULO_TIPO_DIA: Record<TipoDia, string> = {
+  TRABALHO: 'Dia de trabalho',
+  FOLGA: 'Folga',
+  FERIADO: 'Feriado',
+  FERIAS: 'Férias',
+  ATESTADO: 'Atestado',
+  ABONO: 'Abono',
+  LICENCA: 'Licença',
+  FORA_DO_CONTRATO: 'Fora do contrato',
+};
+
+export const ROTULO_SITUACAO_FECHAMENTO: Record<SituacaoFechamento, [string, 'alerta' | 'sucesso' | 'perigo' | 'neutro']> = {
+  AGUARDANDO: ['Aguardando "de acordo"', 'alerta'],
+  DE_ACORDO: ['De acordo', 'sucesso'],
+  CONTESTADO: ['Contestado', 'perigo'],
+  REABERTO: ['Reaberto', 'neutro'],
+};
+
+export const ROTULO_ABRANGENCIA: Record<Abrangencia, string> = {
+  NACIONAL: 'Nacional',
+  ESTADUAL: 'Estadual',
+  MUNICIPAL: 'Municipal',
+  EMPRESA: 'Da empresa',
+  SUGESTAO: 'Sugestão',
+};
+
+/** "23/11 a 24/11/2026", ou só "23/11/2026" quando é um dia. */
+export function periodo(inicio: string, fim: string): string {
+  if (inicio === fim) return dataBr(inicio);
+  const [a1, m1, d1] = inicio.split('-');
+  const [a2, m2, d2] = fim.split('-');
+  return a1 === a2 ? `${d1}/${m1} a ${d2}/${m2}/${a2}` : `${dataBr(inicio)} a ${dataBr(fim)}`;
+}
+
+/** Dias corridos entre duas datas, inclusive. */
+export function diasEntre(inicio: string, fim: string): number {
+  const ms = Date.parse(`${fim}T00:00:00Z`) - Date.parse(`${inicio}T00:00:00Z`);
+  return Math.round(ms / 86_400_000) + 1;
+}
+
+/** Primeira letra maiúscula (CSS capitalize deixaria "De" maiúsculo em "Novembro de 2026"). */
+export function maiuscula(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/** "novembro de 2026" a partir de AAAA-MM ou AAAA-MM-DD. */
+export function nomeCompetencia(data: string): string {
+  return `${nomeDoMes(data.slice(0, 7)).toLowerCase()} de ${data.slice(0, 4)}`;
+}
+
+/** Tempo de casa: "3 meses", "1 ano e 2 meses", "menos de 1 mês". */
+export function tempoDeCasa(admissao: string, hojeData: string): string {
+  const [a1, m1, d1] = admissao.split('-').map(Number);
+  const [a2, m2, d2] = hojeData.split('-').map(Number);
+  let meses = (a2! - a1!) * 12 + (m2! - m1!) - (d2! < d1! ? 1 : 0);
+  if (meses < 1) return 'menos de 1 mês';
+  const anos = Math.floor(meses / 12);
+  meses %= 12;
+  const txtMeses = meses ? `${meses} ${meses === 1 ? 'mês' : 'meses'}` : '';
+  if (!anos) return txtMeses;
+  return `${anos} ${anos === 1 ? 'ano' : 'anos'}${txtMeses ? ` e ${txtMeses}` : ''}`;
+}
+
+/** Mês anterior a AAAA-MM. */
+export function mesAnteriorDe(anoMes: string): string {
+  const [a, n] = anoMes.split('-').map(Number);
+  return n === 1 ? `${a! - 1}-12` : `${a}-${String(n! - 1).padStart(2, '0')}`;
 }

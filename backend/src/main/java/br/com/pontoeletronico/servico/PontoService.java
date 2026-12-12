@@ -1,6 +1,7 @@
 package br.com.pontoeletronico.servico;
 
 import br.com.pontoeletronico.api.ErroApi;
+import br.com.pontoeletronico.dominio.Colaborador;
 import br.com.pontoeletronico.dominio.AjusteRepository;
 import br.com.pontoeletronico.dominio.Empresa;
 import br.com.pontoeletronico.dominio.EmpresaRepository;
@@ -33,7 +34,14 @@ public class PontoService {
     static final Duration TOLERANCIA_RELOGIO = Duration.ofMinutes(5);
     public static final int TAMANHO_MAXIMO_LOTE = 500;
 
-    public record NovoRegistro(UUID id, TipoRegistro tipo, Instant momento) {
+    public record Local(double latitude, double longitude, Double precisao) {
+    }
+
+    public record NovoRegistro(UUID id, TipoRegistro tipo, Instant momento, Boolean offline, Local local) {
+
+        public NovoRegistro(UUID id, TipoRegistro tipo, Instant momento) {
+            this(id, tipo, momento, null, null);
+        }
     }
 
     public enum Situacao { CRIADO, DUPLICADO, REJEITADO }
@@ -42,7 +50,8 @@ public class PontoService {
     }
 
     /** Registros do período e, entre eles, os anulados por ajuste aprovado. */
-    public record Listagem(List<RegistroPonto> registros, Set<UUID> desconsiderados) {
+    public record Listagem(List<RegistroPonto> registros, Set<UUID> desconsiderados, java.util.Map<UUID, Long> nsrs,
+                           java.util.Map<UUID, br.com.pontoeletronico.dominio.LocalizacaoRepository.Conferencia> areas) {
     }
 
     private final GravadorRegistroPonto gravador;
@@ -50,9 +59,21 @@ public class PontoService {
     private final EmpresaRepository empresas;
     private final AjusteRepository ajustes;
     private final Clock relogio;
+    private final br.com.pontoeletronico.dominio.ComprovanteRepository comprovantes;
+    private br.com.pontoeletronico.dominio.ColaboradorRepository colaboradores;
+    private br.com.pontoeletronico.dominio.LocalizacaoRepository localizacoes;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void celular(br.com.pontoeletronico.dominio.ColaboradorRepository colaboradores,
+                 br.com.pontoeletronico.dominio.LocalizacaoRepository localizacoes) {
+        this.colaboradores = colaboradores;
+        this.localizacoes = localizacoes;
+    }
 
     public PontoService(GravadorRegistroPonto gravador, RegistroPontoRepository registros,
-                        EmpresaRepository empresas, AjusteRepository ajustes, Clock relogio) {
+                        EmpresaRepository empresas, AjusteRepository ajustes, Clock relogio,
+                        br.com.pontoeletronico.dominio.ComprovanteRepository comprovantes) {
+        this.comprovantes = comprovantes;
         this.gravador = gravador;
         this.registros = registros;
         this.empresas = empresas;
@@ -60,11 +81,24 @@ public class PontoService {
         this.relogio = relogio;
     }
 
-    /** Só um navegador autorizado registra ponto: garante que a marcação vem de um equipamento da empresa. */
+    /**
+     * Registra no navegador autorizado (equipamento da empresa) ou, para quem o RH liberou, pelo celular com a
+     * localização do momento (ADR 0020). Fora da área a marcação é aceita e sinalizada, nunca bloqueada.
+     */
     @Transactional
     public List<Resultado> registrar(UsuarioAutenticado eu, List<NovoRegistro> novos) {
         UUID colaboradorId = eu.exigirColaborador();
-        UUID dispositivoId = eu.exigirDispositivo();
+        UUID dispositivoId = eu.dispositivoId();
+        br.com.pontoeletronico.jornada.AreaPermitida area = null;
+        if (dispositivoId == null) {
+            Colaborador c = colaboradores.findByIdAndEmpresaId(colaboradorId, eu.empresaId())
+                    .filter(Colaborador::isPontoCelular)
+                    .orElseThrow(() -> ErroApi.proibido(
+                            "O ponto só pode ser registrado num computador autorizado pelo RH"));
+            area = new br.com.pontoeletronico.jornada.AreaPermitida(c.getAreaLatitude().doubleValue(),
+                    c.getAreaLongitude().doubleValue(), c.getAreaRaioM());
+        }
+        OrigemRegistro origem = dispositivoId != null ? OrigemRegistro.AGENTE : OrigemRegistro.CELULAR;
         if (novos.size() > TAMANHO_MAXIMO_LOTE) {
             throw ErroApi.invalido("Envie no máximo " + TAMANHO_MAXIMO_LOTE + " registros por vez");
         }
@@ -77,7 +111,10 @@ public class PontoService {
                 continue;
             }
             boolean inserido = gravador.inserirSeAusente(novo.id(), eu.empresaId(), colaboradorId, novo.tipo(),
-                    novo.momento(), OrigemRegistro.AGENTE, dispositivoId, null);
+                    novo.momento(), origem, dispositivoId, null, novo.offline());
+            if (inserido && area != null) {
+                conferirArea(novo, eu.empresaId(), area);
+            }
             if (inserido) {
                 resultados.add(new Resultado(novo.id(), Situacao.CRIADO, null));
             } else {
@@ -92,6 +129,17 @@ public class PontoService {
         return resultados;
     }
 
+    private void conferirArea(NovoRegistro novo, UUID empresaId, br.com.pontoeletronico.jornada.AreaPermitida area) {
+        if (novo.local() == null) {
+            localizacoes.inserir(novo.id(), empresaId, -1, -1, false);
+            return;
+        }
+        double precisao = novo.local().precisao() == null ? 0 : novo.local().precisao();
+        int distancia = (int) Math.round(area.distanciaAte(novo.local().latitude(), novo.local().longitude()));
+        localizacoes.inserir(novo.id(), empresaId, distancia, (int) Math.min(Math.round(precisao), Integer.MAX_VALUE),
+                area.contem(novo.local().latitude(), novo.local().longitude(), precisao));
+    }
+
     /** Todos os registros (inclusive os desconsiderados por ajuste) entre as datas, no fuso da empresa. */
     @Transactional(readOnly = true)
     public Listagem listar(UUID empresaId, UUID colaboradorId, LocalDate de, LocalDate ate) {
@@ -100,7 +148,10 @@ public class PontoService {
         List<RegistroPonto> lista = registros
                 .findByEmpresaIdAndColaboradorIdAndMomentoGreaterThanEqualAndMomentoLessThanOrderByMomento(
                         empresaId, colaboradorId, intervalo.inicio(), intervalo.fim());
-        return new Listagem(lista, ajustes.registrosDesconsiderados(empresaId, colaboradorId));
+        return new Listagem(lista, ajustes.registrosDesconsiderados(empresaId, colaboradorId),
+                comprovantes.nsrs(lista.stream().map(RegistroPonto::getId).toList()),
+                localizacoes.dosRegistros(lista.stream().filter(r -> r.getOrigem() == OrigemRegistro.CELULAR)
+                        .map(RegistroPonto::getId).toList()));
     }
 
     public ZoneId zonaDa(UUID empresaId) {

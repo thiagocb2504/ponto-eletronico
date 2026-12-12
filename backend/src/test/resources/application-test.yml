@@ -3,6 +3,13 @@ ponto:
     segredo: segredo-de-teste-com-pelo-menos-32-bytes-0123456789
   biometria:
     chave: MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=
+  dados:
+    chave: ZmVkY2JhOTg3NjU0MzIxMGZlZGNiYTk4NzY1NDMyMTA=
+  rep:
+    inpi: "12345678901234567"
+    desenvolvedor-cnpj: "11222333000181"
+    desenvolvedor-nome: Desenvolvedora de Teste
+    desenvolvedor-email: dev@teste.invalid
   bootstrap:
     empresa-cnpj: ""
 logging:

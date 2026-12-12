@@ -14,4 +14,8 @@ public interface ColaboradorRepository extends JpaRepository<Colaborador, UUID> 
     List<Colaborador> findByEmpresaIdOrderByMatricula(UUID empresaId);
 
     boolean existsByEmpresaIdAndMatricula(UUID empresaId, String matricula);
+
+    Optional<Colaborador> findByEmpresaIdAndMatricula(UUID empresaId, String matricula);
+
+    List<Colaborador> findByEmpresaIdAndGestorIdOrderByMatricula(UUID empresaId, UUID gestorId);
 }

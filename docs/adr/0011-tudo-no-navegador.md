@@ -1,6 +1,6 @@
 # 0011 — Tudo no navegador: sem agente desktop
 
-- **Status**: Aceita (decisão do dono do projeto)
+- **Status**: Aceita (decisão do dono do projeto). Exceção: ponto pelo celular para quem o RH liberar ([0020](0020-ponto-pelo-celular.md)).
 - **Data**: 2026-12-07
 - **Substitui**: [0004](0004-login-do-agente-e-dispositivo.md) e [0006](0006-fila-offline-e-login-offline.md)
 

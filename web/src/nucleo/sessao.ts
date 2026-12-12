@@ -49,13 +49,18 @@ export function tokenAtual(): string | null {
 }
 
 export const ehRh = (s: Sessao | null) => s?.perfil === 'RH';
-/** A sessão pode registrar ponto: navegador autorizado e do próprio colaborador. */
-export const podeBaterPonto = (s: Sessao | null) => !!s?.dispositivoId;
+export const ehGestor = (s: Sessao | null) => s?.perfil === 'GESTOR';
+/** RH (empresa toda) ou gestor (só a própria equipe) acompanham pessoas (ADR 0016). */
+export const acompanhaEquipe = (s: Sessao | null) => ehRh(s) || ehGestor(s);
+/** A sessão pode registrar ponto: navegador autorizado do próprio colaborador ou celular liberado pelo RH. */
+export const podeBaterPonto = (s: Sessao | null) => !!s?.dispositivoId || (!!s?.pontoCelular && !!s.colaboradorId);
+/** Marca pelo celular: pede a localização no momento da marcação. */
+export const marcaPeloCelular = (s: Sessao | null) => !s?.dispositivoId && !!s?.pontoCelular;
 export const fusoDe = (s: Sessao | null) => s?.fusoHorario ?? 'America/Sao_Paulo';
 
 /** Página inicial conforme o que a sessão pode fazer. */
 export function inicioDe(s: Sessao | null): string {
-  return podeBaterPonto(s) ? '/ponto' : ehRh(s) ? '/status' : '/meu-ponto';
+  return podeBaterPonto(s) ? '/ponto' : acompanhaEquipe(s) ? '/status' : '/meu-ponto';
 }
 
 export function useSessao(): Sessao | null {

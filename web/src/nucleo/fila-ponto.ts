@@ -2,7 +2,7 @@ import { api } from './api';
 import { ErroHttp } from './erro-http';
 import { Loja, useLoja } from './loja';
 import { podeBaterPonto, sessao } from './sessao';
-import { EventoPonto, TipoRegistro } from './tipos';
+import { EventoPonto, Localizacao, TipoRegistro } from './tipos';
 
 const CHAVE_FILA = 'ponto.fila';
 const CHAVE_REJEITADOS = 'ponto.rejeitados';
@@ -52,12 +52,12 @@ export function iniciarFila(): void {
 }
 
 /** RF02: registra na fila na hora e tenta enviar em seguida. */
-export function registrarPonto(tipo: TipoRegistro, agora = new Date()): EventoPonto {
+export function registrarPonto(tipo: TipoRegistro, agora = new Date(), localizacao?: Localizacao): EventoPonto {
   const colaboradorId = colaboradorAtual();
   if (!podeBaterPonto(sessao.get()) || !colaboradorId) {
     throw new Error('Este navegador não está autorizado a registrar ponto.');
   }
-  const evento: EventoPonto = { id: crypto.randomUUID(), tipo, momento: agora.toISOString(), colaboradorId };
+  const evento: EventoPonto = { id: crypto.randomUUID(), tipo, momento: agora.toISOString(), colaboradorId, localizacao };
   gravar({ fila: [...filaPonto.get().fila, evento] });
   void sincronizar();
   return evento;
@@ -86,7 +86,11 @@ export async function sincronizar(): Promise<void> {
     }
     gravar({ situacao: 'em-dia' });
   } catch (erro) {
-    gravar({ situacao: erro instanceof ErroHttp && erro.status === 0 ? 'offline' : 'erro' });
+    const semRede = erro instanceof ErroHttp && erro.status === 0;
+    // Sem rede: o que ficou na fila vai como marcação off-line no AFD (Portaria 671).
+    gravar(semRede
+      ? { situacao: 'offline', fila: filaPonto.get().fila.map((e) => ({ ...e, offline: true })) }
+      : { situacao: 'erro' });
   } finally {
     enviando = false;
   }

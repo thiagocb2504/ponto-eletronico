@@ -11,11 +11,14 @@ painel do RH, atividade agregada e alocação em projetos. Piloto: 50 colaborado
 
 | Fase | Situação |
 |------|----------|
-| 1. Fundação (backend, banco, autenticação, perfis) | **Feita**: 55 testes passando |
+| 1. Fundação (backend, banco, autenticação, perfis) | **Feita** |
 | 2. Ponto no navegador (PIN, entrada/saída/almoço, offline) | **Pronto** (o agente desktop foi trocado pelo navegador, ADR 0011); falta rodar nas 5 máquinas piloto |
 | 3. Painel do RH | **Telas prontas** (React): status, colaboradores, espelho, ajustes, auditoria e "Meu ponto"; falta o RH fechar um período de teste |
 | 4. Reconhecimento facial | **Pronto no código** (ADR 0015): cadastro com termo LGPD, login 1:1 com prova de vida, template cifrado; falta RIPD aprovado e medir no piloto |
-| 5–7 | Não começadas (o modelo de dados já tem as tabelas) |
+| 5. Atividade agregada | Não começada (o modelo de dados já tem a tabela) |
+| 6. Projetos | Não começada (o modelo de dados já tem as tabelas) |
+| 7. Fechamento | **Pronta** (ADR 0016 e 0017): feriados, férias/atestados/abonos, fechamento com "de acordo", banco de horas, comprovante com NSR, PIN criado pelo colaborador, gestor de equipe, lembretes e CSV para a folha |
+| 8. Pronto para vender | **Pronta no código** (ADR 0018 a 0021): escalas (6x1, 12x36, meio período, noturno com hora reduzida), REP-P da Portaria 671 (CPF cifrado, AFD "004" e AEJ "002" com .p7s, comprovante em PDF PAdES, tela Fiscalização), ponto pelo celular com área permitida, LGPD (canal do titular, meus dados, aceite dos termos, minutas), produção (limitador no banco, métricas e alertas, backup cifrado e teste de restauração) e implantação (importação por planilha, primeiros passos). Falta: INPI, certificado ICP-Brasil, revisão jurídica, teste de invasão e piloto |
 
 ## Rodar localmente
 
@@ -24,6 +27,8 @@ Backend (precisa de JDK 21 e de um PostgreSQL 16 em `localhost:5432`, banco/usu�
 ```bash
 cd backend
 PONTO_JWT_SEGREDO="$(openssl rand -base64 48)" \
+PONTO_CHAVE_BIOMETRIA="$(openssl rand -base64 32)" \
+PONTO_CHAVE_DADOS="$(openssl rand -base64 32)" \
 PONTO_BOOTSTRAP_EMPRESA_NOME="Empresa Piloto" \
 PONTO_BOOTSTRAP_EMPRESA_CNPJ="11222333000181" \
 PONTO_BOOTSTRAP_RH_EMAIL="rh@empresa.com.br" \
@@ -49,7 +54,8 @@ abra o link de ativação no Chrome daquela máquina. A partir daí, o login ali
 
 ## Implantação do piloto
 
-Veja [infra/README.md](infra/README.md).
+Veja [infra/README.md](infra/README.md) e o roteiro de produção em [docs/operacao/producao.md](docs/operacao/producao.md).
+Documentos da Portaria 671 em [docs/rep-p](docs/rep-p) e minutas da LGPD em [docs/lgpd](docs/lgpd).
 
 ## API (resumo)
 

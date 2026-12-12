@@ -1,9 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { FormEvent, useState } from 'react';
 import { CameraFacial } from '../componentes/CameraFacial';
 import { Mensagem, useTitulo } from '../componentes/comuns';
 import { Dica } from '../componentes/Dica';
-import { IconeCheck, IconeEscudoLgpd } from '../componentes/icones';
+import { IconeChave, IconeCheck, IconeEscudoLgpd } from '../componentes/icones';
 import { api } from '../nucleo/api';
 import { dataHora, mensagemDeErro } from '../nucleo/formato';
 import { useNavegador } from '../nucleo/navegador';
@@ -15,7 +15,7 @@ import { podeBaterPonto, useFuso, useSessao } from '../nucleo/sessao';
  * vê a situação e apaga quando quiser. O PIN, o CPF e o RG continuam valendo sempre.
  */
 export function MeuRosto() {
-  useTitulo('Meu rosto');
+  useTitulo('Meu acesso');
   const fuso = useFuso();
   const sessao = useSessao();
   const nav = useNavegador();
@@ -58,10 +58,12 @@ export function MeuRosto() {
     <div className="pagina">
       <div className="topo-pagina">
         <div>
-          <h1>Meu rosto</h1>
-          <p>Entre no computador de trabalho só olhando para a câmera. É opcional: o PIN do crachá, o CPF e o RG continuam valendo.</p>
+          <h1>Meu acesso</h1>
+          <p>Como você entra no computador de trabalho: pelo PIN que você mesmo escolhe ou só olhando para a câmera.</p>
         </div>
       </div>
+
+      <CartaoPin />
 
       {msg && <Mensagem tipo={msg.tipo}>{msg.texto}</Mensagem>}
 
@@ -124,5 +126,68 @@ export function MeuRosto() {
         </section>
       </div>
     </div>
+  );
+}
+
+/** PIN escolhido pelo próprio colaborador. Se já existe, pede o atual (a sessão pode ter sido aberta pelo rosto). */
+function CartaoPin() {
+  const acesso = useQuery({ queryKey: ['meu-acesso'], queryFn: api.meuAcesso });
+  const consultas = useQueryClient();
+  const [aberto, setAberto] = useState(false);
+  const [atual, setAtual] = useState('');
+  const [novo, setNovo] = useState('');
+  const [confirma, setConfirma] = useState('');
+  const [msg, setMsg] = useState<{ tipo: 'ok' | 'erro'; texto: string } | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const temPin = acesso.data?.temPin;
+  const invalido = novo.length > 0 && (!/^\d{4,8}$/.test(novo) || new Set(novo).size === 1);
+
+  async function salvar(e: FormEvent) {
+    e.preventDefault();
+    if (novo !== confirma) {
+      setMsg({ tipo: 'erro', texto: 'A confirmação não bate com o novo PIN.' });
+      return;
+    }
+    setEnviando(true);
+    setMsg(null);
+    try {
+      await api.trocarPin(temPin ? atual : undefined, novo);
+      setMsg({ tipo: 'ok', texto: 'PIN salvo. Use-o na próxima vez que entrar.' });
+      setAberto(false);
+      setAtual(''); setNovo(''); setConfirma('');
+      await consultas.invalidateQueries({ queryKey: ['meu-acesso'] });
+    } catch (er) {
+      setMsg({ tipo: 'erro', texto: mensagemDeErro(er) });
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <section className="cartao cartao-pin" aria-labelledby="titulo-pin">
+      <div className="cartao-cabecalho">
+        <div className="linha"><span className="pin-icone"><IconeChave /></span><div><h2 id="titulo-pin">PIN do crachá</h2><p>De 4 a 8 dígitos. Ninguém do RH vê o seu PIN.</p></div></div>
+        {temPin ? <span className="selo sucesso"><IconeCheck />Definido</span> : <span className="selo alerta">Ainda sem PIN</span>}
+      </div>
+      <div className="cartao-corpo empilhar">
+        {msg && <Mensagem tipo={msg.tipo}>{msg.texto}</Mensagem>}
+        {aberto ? (
+          <form className="empilhar" onSubmit={salvar}>
+            <div className="grade-form">
+              {temPin && <label>PIN atual<input className="campo-pin" type="password" inputMode="numeric" autoComplete="current-password" value={atual} onChange={(e) => setAtual(e.target.value.replace(/\D/g, ''))} maxLength={8} required /></label>}
+              <label>Novo PIN<input className="campo-pin" type="password" inputMode="numeric" autoComplete="new-password" value={novo} onChange={(e) => setNovo(e.target.value.replace(/\D/g, ''))} maxLength={8} required aria-invalid={invalido} /></label>
+              <label>Repita o novo PIN<input className="campo-pin" type="password" inputMode="numeric" autoComplete="new-password" value={confirma} onChange={(e) => setConfirma(e.target.value.replace(/\D/g, ''))} maxLength={8} required /></label>
+            </div>
+            <p className={`ajuda${invalido ? ' erro-texto' : ''}`}>Use de 4 a 8 dígitos e evite repetir o mesmo número (1111) ou sequências óbvias (1234).</p>
+            <div className="linha">
+              <button type="button" className="botao fantasma" onClick={() => setAberto(false)}>Cancelar</button>
+              <button type="submit" className="botao primario" disabled={enviando || invalido || !novo || !confirma}>{enviando ? 'Salvando…' : 'Salvar PIN'}</button>
+            </div>
+          </form>
+        ) : (
+          <button type="button" className="botao" onClick={() => setAberto(true)}><IconeChave />{temPin ? 'Trocar meu PIN' : 'Criar meu PIN'}</button>
+        )}
+      </div>
+    </section>
   );
 }

@@ -1,7 +1,14 @@
 import { ReactNode } from 'react';
 import { Navigate, createBrowserRouter } from 'react-router';
 import { Shell } from './componentes/Shell';
-import { ehRh, inicioDe, podeBaterPonto, useSessao } from './nucleo/sessao';
+import { acompanhaEquipe, ehRh, inicioDe, podeBaterPonto, useSessao } from './nucleo/sessao';
+import { Calendario } from './paginas/Calendario';
+import { Comprovante } from './paginas/Comprovante';
+import { Fechamento } from './paginas/Fechamento';
+import { Fiscalizacao } from './paginas/Fiscalizacao';
+import { Privacidade } from './paginas/Privacidade';
+import { PrimeirosPassos } from './paginas/PrimeirosPassos';
+import { MinhasAusencias } from './paginas/MinhasAusencias';
 import { Ajustes } from './paginas/Ajustes';
 import { Ativar } from './paginas/Ativar';
 import { Auditoria } from './paginas/Auditoria';
@@ -23,7 +30,13 @@ function ExigeRh({ children }: { children: ReactNode }) {
   return ehRh(s) ? children : <Navigate to={inicioDe(s)} replace />;
 }
 
-/** A tela de bater ponto só abre em sessão de navegador autorizado. */
+/** RH (empresa toda) ou gestor (só a própria equipe, ADR 0016). */
+function ExigeEquipe({ children }: { children: ReactNode }) {
+  const s = useSessao();
+  return acompanhaEquipe(s) ? children : <Navigate to={inicioDe(s)} replace />;
+}
+
+/** A tela de bater ponto só abre em navegador autorizado ou no celular de quem o RH liberou (ADR 0020). */
 function ExigeNavegadorAutorizado({ children }: { children: ReactNode }) {
   const s = useSessao();
   return podeBaterPonto(s) ? children : <Navigate to={inicioDe(s)} replace />;
@@ -42,13 +55,21 @@ export const roteador = createBrowserRouter([
     children: [
       { index: true, element: <Inicio /> },
       { path: 'ponto', element: <ExigeNavegadorAutorizado><Ponto /></ExigeNavegadorAutorizado> },
-      { path: 'status', element: <ExigeRh><Status /></ExigeRh> },
-      { path: 'colaboradores', element: <ExigeRh><Colaboradores /></ExigeRh> },
-      { path: 'colaboradores/:id', element: <ExigeRh><ColaboradorDetalhe /></ExigeRh> },
-      { path: 'ajustes', element: <ExigeRh><Ajustes /></ExigeRh> },
+      { path: 'status', element: <ExigeEquipe><Status /></ExigeEquipe> },
+      { path: 'colaboradores', element: <ExigeEquipe><Colaboradores /></ExigeEquipe> },
+      { path: 'colaboradores/:id', element: <ExigeEquipe><ColaboradorDetalhe /></ExigeEquipe> },
+      { path: 'ajustes', element: <ExigeEquipe><Ajustes /></ExigeEquipe> },
+      { path: 'calendario', element: <ExigeEquipe><Calendario /></ExigeEquipe> },
+      { path: 'fechamento', element: <ExigeRh><Fechamento /></ExigeRh> },
+      { path: 'fiscalizacao', element: <ExigeRh><Fiscalizacao /></ExigeRh> },
+      { path: 'primeiros-passos', element: <ExigeRh><PrimeirosPassos /></ExigeRh> },
       { path: 'auditoria', element: <ExigeRh><Auditoria /></ExigeRh> },
       { path: 'meu-ponto', element: <MeuPonto /> },
-      { path: 'meu-rosto', element: <MeuRosto /> },
+      { path: 'minhas-ausencias', element: <MinhasAusencias /> },
+      { path: 'meu-acesso', element: <MeuRosto /> },
+      { path: 'meu-rosto', element: <Navigate to="/meu-acesso" replace /> },
+      { path: 'comprovante/:id', element: <Comprovante /> },
+      { path: 'privacidade', element: <Privacidade /> },
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },

@@ -12,3 +12,16 @@
 - Migração nova: `src/main/resources/db/migration/V<n>__descricao.sql`. Não edite migração já aplicada.
 - Endpoint novo do RH: inclua um teste de acesso cruzado entre empresas.
 - Erros de negócio: lance `ErroApi` (vira ProblemDetail).
+- RH e gestor: endpoints de acompanhamento em `/api/equipe/**`; sempre passe pelo `EquipeService.exigir(eu, id)`
+  (gestor só enxerga a própria equipe, ADR 0016). Teste de acesso cruzado entre equipes e entre empresas.
+- Tabelas novas da fase 7 usam repositórios com `JdbcClient` (`dominio/*Repository` com records), não entidades.
+- Feriados e ausências entram no cálculo pelo `CalendarioService.doColaborador` (`jornada/Calendario`); mês fechado
+  trava ajustes e ausências via `FechamentoService.exigirAberto`.
+- Escalas (ADR 0018): `jornada/Escala` + histórico `escala_colaborador`. Período sempre com
+  `EscalaService.contratos(colaborador)` (contrato por dia), nunca `colaborador.contrato()` sozinho. Na escala noturna,
+  o dia de uma marcação é `Contrato.diaDaMarcacao` (madrugada = dia anterior); busque marcações até o dia seguinte.
+- REP-P (ADR 0019, pacote `rep/`): `GravadorRegistroPonto` chama `RegistradorRep.marcar` na mesma transação (NSR,
+  comprovante, tipo 7 com hash encadeado). Ajuste do RH não consome NSR. `Afd`, `Aej`, `Leiaute`, `ComprovantePdf`
+  são código puro e testados em `AfdAejTest`; leiautes em `docs/rep-p/leiaute-afd-aej.md`. CPF só via `CofreDados`.
+- Celular (ADR 0020): `PontoService.registrar` aceita sessão sem dispositivo só se `colaborador.pontoCelular`;
+  grava em `localizacao_marcacao` só distância/precisão/dentro. Nunca bloqueia por estar fora da área.

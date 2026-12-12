@@ -18,8 +18,11 @@ import java.util.stream.Collectors;
  *
  * <p>Código puro, sem Spring nem banco, para ser testado à exaustão. Premissas atuais:
  * <ul>
- *   <li>O dia de uma marcação é a data local no fuso da empresa (jornadas que cruzam a meia-noite
- *       ficam para quando houver escalas noturnas).</li>
+ *   <li>O dia de uma marcação é a data local no fuso da empresa; na escala noturna, a madrugada (antes do
+ *       meio-dia) pertence ao dia anterior ({@link Contrato#diaDaMarcacao}).</li>
+ *   <li>Hora noturna reduzida (CLT art. 73): o tempo entre 22 h e 5 h vale 8/7 do relógio, e a prorrogação depois
+ *       das 5 h de um trecho que vinha da noite também (Súmula 60, II, do TST). {@code noturnoMin} é a base do
+ *       adicional noturno, já reduzida.</li>
  *   <li>O intervalo nunca é descontado automaticamente: só conta o que o colaborador registrou.</li>
  *   <li>Marcações fora de ordem são aceitas e viram {@link Ocorrencia} de inconsistência.</li>
  * </ul>
@@ -50,12 +53,21 @@ public final class CalculadoraJornada {
     }
 
     public JornadaDia calcularDia(Contrato contrato, LocalDate data, List<Marcacao> marcacoes) {
+        return calcularDia(contrato, data, marcacoes, null);
+    }
+
+    /**
+     * @param especial feriado ou ausência aprovada no dia (ou null). Feriado, férias, atestado, licença e abono do
+     *                 dia inteiro tiram a jornada prevista (sem falta); abono parcial só reduz a jornada prevista.
+     */
+    public JornadaDia calcularDia(Contrato contrato, LocalDate data, List<Marcacao> marcacoes, DiaEspecial especial) {
         List<Marcacao> ordenadas = marcacoes.stream().sorted(ORDEM).toList();
         Instant agora = relogio.instant();
-        LocalDate hoje = hoje();
+        LocalDate hoje = contrato.diaDaMarcacao(agora, zona);
         List<Ocorrencia> ocorrencias = new ArrayList<>();
 
         long trabalhadoSeg = 0;
+        long noturnoSeg = 0;
         long intervaloSeg = 0;
         Estado estado = Estado.FORA;
         Instant inicioTrabalho = null;
@@ -87,11 +99,13 @@ public final class CalculadoraJornada {
                         case ALMOCO_FIM -> adicionar(ocorrencias, Ocorrencia.ALMOCO_SEM_INICIO);
                         case ALMOCO_INICIO -> {
                             trabalhadoSeg += segundos(inicioTrabalho, t);
+                            noturnoSeg += segundosNoturnos(inicioTrabalho, t);
                             estado = Estado.ALMOCO;
                             inicioAlmoco = t;
                         }
                         case SAIDA -> {
                             trabalhadoSeg += segundos(inicioTrabalho, t);
+                            noturnoSeg += segundosNoturnos(inicioTrabalho, t);
                             estado = Estado.FORA;
                             ultimaSaida = t;
                         }
@@ -129,6 +143,7 @@ public final class CalculadoraJornada {
                 parcial = true;
                 if (estado == Estado.TRABALHANDO) {
                     trabalhadoSeg += segundos(inicioTrabalho, agora);
+                            noturnoSeg += segundosNoturnos(inicioTrabalho, agora);
                 } else {
                     intervaloSeg += segundos(inicioAlmoco, agora);
                 }
@@ -140,14 +155,29 @@ public final class CalculadoraJornada {
             }
         }
 
-        long trabalhadoMin = trabalhadoSeg / 60;
+        // Hora reduzida: cada 52 min 30 s noturnos valem 60 min, ou seja, o tempo noturno ganha 1/7 a mais.
+        long trabalhadoMin = (trabalhadoSeg + noturnoSeg / 7) / 60;
+        long noturnoMin = noturnoSeg * 8 / 7 / 60;
         long intervaloMin = intervaloSeg / 60;
-        boolean diaDeTrabalho = contrato.diaDeTrabalho(data);
+        boolean diaDaEscala = contrato.diaDeTrabalho(data);
+        boolean diaInteiroSemJornada = especial != null && !especial.parcial();
+        boolean diaDeTrabalho = diaDaEscala && !diaInteiroSemJornada;
+        TipoDia tipoDia = !contrato.vigenteEm(data) ? TipoDia.FORA_DO_CONTRATO
+                : especial != null ? especial.tipo()
+                : diaDaEscala ? TipoDia.TRABALHO : TipoDia.FOLGA;
+        String descricaoDia = especial != null && contrato.vigenteEm(data) ? especial.descricao() : null;
         boolean semMarcacao = ordenadas.isEmpty();
+
+        long abonadoMin = 0;
+        if (especial != null && especial.tipo().ausencia() && diaDaEscala) {
+            abonadoMin = especial.parcial() ? Math.min(especial.minutosAbonados(), contrato.cargaDiariaMinutos())
+                    : contrato.cargaDiariaMinutos();
+        }
 
         long previstoMin = 0;
         if (diaDeTrabalho && !parcial && !data.isAfter(hoje) && !(semMarcacao && data.equals(hoje))) {
-            previstoMin = contrato.cargaDiariaMinutos();
+            long abonado = especial != null ? especial.minutosAbonados() : 0;
+            previstoMin = Math.max(0, contrato.cargaDiariaMinutos() - abonado);
         }
         if (diaDeTrabalho && semMarcacao && data.isBefore(hoje)) {
             adicionar(ocorrencias, Ocorrencia.FALTA);
@@ -170,8 +200,8 @@ public final class CalculadoraJornada {
         long atrasoMin = 0;
         LocalTime entradaPrevista = contrato.entradaPrevista();
         if (diaDeTrabalho && entradaPrevista != null && primeiraEntrada != null) {
-            LocalTime entrada = primeiraEntrada.atZone(zona).toLocalTime();
-            long diferencaEntrada = Duration.between(entradaPrevista, entrada).toMinutes();
+            java.time.LocalDateTime entrada = java.time.LocalDateTime.ofInstant(primeiraEntrada, zona);
+            long diferencaEntrada = Duration.between(data.atTime(entradaPrevista), entrada).toMinutes();
             if (diferencaEntrada > parametros.toleranciaMarcacaoMin()) {
                 atrasoMin = diferencaEntrada;
                 adicionar(ocorrencias, Ocorrencia.ATRASO);
@@ -183,20 +213,37 @@ public final class CalculadoraJornada {
         }
 
         return new JornadaDia(data, trabalhadoMin, intervaloMin, previstoMin, saldoMin, extrasMin, atrasoMin,
-                parcial, primeiraEntrada, ultimaSaida, ocorrencias);
+                parcial, primeiraEntrada, ultimaSaida, ocorrencias, tipoDia, descricaoDia, abonadoMin, noturnoMin);
     }
 
     public ResumoPeriodo calcularPeriodo(Contrato contrato, LocalDate inicio, LocalDate fim, List<Marcacao> marcacoes) {
+        return calcularPeriodo(contrato, inicio, fim, marcacoes, Calendario.VAZIO);
+    }
+
+    /** Período com feriados e ausências aprovadas (ver {@link #calcularDia(Contrato, LocalDate, List, DiaEspecial)}). */
+    public ResumoPeriodo calcularPeriodo(Contrato contrato, LocalDate inicio, LocalDate fim, List<Marcacao> marcacoes,
+                                         Calendario calendario) {
+        return calcularPeriodo(d -> contrato, inicio, fim, marcacoes, calendario);
+    }
+
+    /** Período em que a escala pode mudar: {@code contratoDoDia} devolve o contrato vigente em cada data. */
+    public ResumoPeriodo calcularPeriodo(java.util.function.Function<LocalDate, Contrato> contratoDoDia,
+                                         LocalDate inicio, LocalDate fim, List<Marcacao> marcacoes,
+                                         Calendario calendario) {
         if (fim.isBefore(inicio)) {
             throw new IllegalArgumentException("fim do período antes do início");
         }
         Map<LocalDate, List<Marcacao>> porDia = marcacoes.stream()
-                .collect(Collectors.groupingBy(m -> LocalDate.ofInstant(m.momento(), zona)));
+                .collect(Collectors.groupingBy(m -> {
+                    LocalDate local = LocalDate.ofInstant(m.momento(), zona);
+                    return contratoDoDia.apply(local).diaDaMarcacao(m.momento(), zona);
+                }));
 
         List<JornadaDia> dias = new ArrayList<>();
         Instant saidaAnterior = null;
         for (LocalDate d = inicio; !d.isAfter(fim); d = d.plusDays(1)) {
-            JornadaDia dia = calcularDia(contrato, d, porDia.getOrDefault(d, List.of()));
+            JornadaDia dia = calcularDia(contratoDoDia.apply(d), d, porDia.getOrDefault(d, List.of()),
+                    calendario.em(d).orElse(null));
             if (saidaAnterior != null && dia.primeiraEntrada() != null
                     && Duration.between(saidaAnterior, dia.primeiraEntrada()).toMinutes()
                     < parametros.interjornadaMinimaMin()) {
@@ -226,6 +273,35 @@ public final class CalculadoraJornada {
             }
         }
         return new FechamentoPeriodo(resumo, saldoAnteriorMin, saldoAnteriorMin + resumo.saldoMin(), pendencias);
+    }
+
+    /** Segundos de [de, ate] entre 22 h e 5 h, mais a prorrogação depois das 5 h se o trecho vinha da noite. */
+    long segundosNoturnos(Instant de, Instant ate) {
+        if (!ate.isAfter(de)) {
+            return 0;
+        }
+        long total = 0;
+        boolean vinhaDaNoite = false;
+        LocalDate dia = LocalDate.ofInstant(de, zona).minusDays(1);
+        LocalDate ultimo = LocalDate.ofInstant(ate, zona);
+        for (; !dia.isAfter(ultimo); dia = dia.plusDays(1)) {
+            Instant noiteIni = dia.atTime(22, 0).atZone(zona).toInstant();
+            Instant noiteFim = dia.plusDays(1).atTime(5, 0).atZone(zona).toInstant();
+            Instant a = de.isAfter(noiteIni) ? de : noiteIni;
+            Instant b = ate.isBefore(noiteFim) ? ate : noiteFim;
+            if (b.isAfter(a)) {
+                total += Duration.between(a, b).getSeconds();
+                // Súmula 60, II: cumprida a jornada noturna e prorrogada, a prorrogação também é noturna.
+                vinhaDaNoite = !b.isBefore(noiteFim);
+            }
+            if (vinhaDaNoite && ate.isAfter(noiteFim)) {
+                Instant proximaNoite = dia.plusDays(1).atTime(22, 0).atZone(zona).toInstant();
+                Instant fimProrrogacao = ate.isBefore(proximaNoite) ? ate : proximaNoite;
+                total += Duration.between(noiteFim, fimProrrogacao).getSeconds();
+                vinhaDaNoite = false;
+            }
+        }
+        return total;
     }
 
     private static long segundos(Instant de, Instant ate) {

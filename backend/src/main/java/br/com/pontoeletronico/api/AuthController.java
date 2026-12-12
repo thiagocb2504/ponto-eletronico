@@ -35,6 +35,12 @@ public class AuthController {
                               @NotNull @Size(min = 128, max = 128) java.util.List<@NotNull Double> descritor) {
     }
 
+    public record PrimeiroAcesso(@NotBlank @Size(max = 100) String serial,
+                                 @NotBlank @Size(max = 100) String tokenDispositivo,
+                                 @NotBlank @Size(max = 20) String codigo,
+                                 @NotBlank @Size(max = 8) String novoPin) {
+    }
+
     private final AutenticacaoService autenticacao;
 
     public AuthController(AutenticacaoService autenticacao) {
@@ -57,6 +63,13 @@ public class AuthController {
     @PostMapping("/facial")
     public Sessao loginFacial(@Valid @RequestBody LoginFacial corpo, HttpServletRequest request) {
         return auditado(autenticacao.loginFacial(corpo.serial(), corpo.tokenDispositivo(), corpo.descritor()), request);
+    }
+
+    /** Cria o próprio PIN com o código de uso único que o RH entregou, no computador autorizado. */
+    @PostMapping("/primeiro-acesso")
+    public Sessao primeiroAcesso(@Valid @RequestBody PrimeiroAcesso corpo, HttpServletRequest request) {
+        return auditado(autenticacao.primeiroAcesso(corpo.serial(), corpo.tokenDispositivo(), corpo.codigo(),
+                corpo.novoPin()), request);
     }
 
     private static Sessao auditado(Sessao sessao, HttpServletRequest request) {

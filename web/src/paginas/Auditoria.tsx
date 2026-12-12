@@ -6,6 +6,7 @@ import { api } from '../nucleo/api';
 import { dataHora, hoje, mensagemDeErro, somarDias } from '../nucleo/formato';
 import { useFuso } from '../nucleo/sessao';
 import { Dica } from '../componentes/Dica';
+import { CampoData } from '../componentes/CamposDataHora';
 
 const LIMITE = 1000;
 const SIGNIFICADO: Record<number, string> = {
@@ -48,8 +49,8 @@ export function Auditoria() {
       <div className="barra-ferramentas">
         <div className="busca"><IconeBusca /><input type="search" placeholder="Filtrar por pessoa, ação, IP ou status" aria-label="Filtrar" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
         <div className="linha">
-          <label className="check">De <input type="date" value={de} onChange={(e) => e.target.value && setDe(e.target.value)} /></label>
-          <label className="check">até <input type="date" value={ate} onChange={(e) => e.target.value && setAte(e.target.value)} /></label>
+          <CampoData rotulo="De" valor={de} aoMudar={(d) => d && setDe(d)} max={ate} obrigatorio />
+          <CampoData rotulo="Até" valor={ate} aoMudar={(d) => d && setAte(d)} min={de} inicioIntervalo={de} obrigatorio />
         </div>
       </div>
       {consulta.error && <Mensagem tipo="erro">{mensagemDeErro(consulta.error)}</Mensagem>}

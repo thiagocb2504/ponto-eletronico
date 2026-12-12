@@ -20,3 +20,9 @@ Decisão superada não é apagada: ganha status "Substituída por NNNN".
 | [0013](0013-jornada-padrao-8h-5x2.md) | Jornada padrão: 8 h por dia, escala 5x2 | Aceita |
 | [0014](0014-sistema-visual.md) | Sistema visual da interface web | Aceita |
 | [0015](0015-reconhecimento-facial.md) | Reconhecimento facial no navegador | Aceita (pendente jurídico e RIPD) |
+| [0016](0016-perfil-gestor-de-equipe.md) | Perfil de gestor de equipe | Aceita |
+| [0017](0017-calendario-ausencias-fechamento.md) | Calendário, ausências, fechamento, comprovante e primeiro acesso | Aceita (comprovante pendente jurídico) |
+| [0018](0018-escalas-por-colaborador.md) | Escalas por colaborador e hora noturna | Aceita (substitui parte da 0013) |
+| [0019](0019-rep-p-portaria-671.md) | REP-P: CPF cifrado, AFD, AEJ e comprovante assinado | Aceita (pendente INPI, certificado e jurídico) |
+| [0020](0020-ponto-pelo-celular.md) | Ponto pelo celular com área permitida | Aceita (exceção à 0011) |
+| [0021](0021-lgpd-canal-do-titular.md) | LGPD: canal do titular, aceite dos termos e minutas | Aceita (minutas pendentes de jurídico) |

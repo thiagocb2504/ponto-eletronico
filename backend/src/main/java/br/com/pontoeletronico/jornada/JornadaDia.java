@@ -11,6 +11,10 @@ import java.util.List;
  * @param previstoMin  jornada esperada no dia (0 em folga, fora do contrato, futuro ou dia em andamento)
  * @param saldoMin     trabalhado - previsto, já com a tolerância diária aplicada
  * @param parcial      dia de hoje com jornada ainda aberta: o saldo não entra nos totais
+ * @param tipoDia      trabalho, folga, feriado ou ausência (férias, atestado, abono, licença)
+ * @param descricaoDia nome do feriado ou motivo da ausência (ou null)
+ * @param abonadoMin   minutos da jornada prevista cobertos por ausência justificada (para a folha)
+ * @param noturnoMin   minutos trabalhados entre 22 h e 5 h (e prorrogação), já em hora reduzida: base do adicional
  */
 public record JornadaDia(LocalDate data,
                          long trabalhadoMin,
@@ -22,7 +26,11 @@ public record JornadaDia(LocalDate data,
                          boolean parcial,
                          Instant primeiraEntrada,
                          Instant ultimaSaida,
-                         List<Ocorrencia> ocorrencias) {
+                         List<Ocorrencia> ocorrencias,
+                         TipoDia tipoDia,
+                         String descricaoDia,
+                         long abonadoMin,
+                         long noturnoMin) {
 
     public JornadaDia {
         ocorrencias = List.copyOf(ocorrencias);
@@ -43,6 +51,6 @@ public record JornadaDia(LocalDate data,
         List<Ocorrencia> novas = new ArrayList<>(ocorrencias);
         novas.add(ocorrencia);
         return new JornadaDia(data, trabalhadoMin, intervaloMin, previstoMin, saldoMin, extrasMin,
-                atrasoMin, parcial, primeiraEntrada, ultimaSaida, novas);
+                atrasoMin, parcial, primeiraEntrada, ultimaSaida, novas, tipoDia, descricaoDia, abonadoMin, noturnoMin);
     }
 }

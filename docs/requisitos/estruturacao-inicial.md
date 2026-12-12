@@ -163,7 +163,8 @@ Cada fase só começa quando a anterior passa no critério de saída (gate).
 - Intervalo mínimo de almoço aceito sem alerta. (Implementado provisoriamente com o mínimo do art. 71 da
   CLT: 1 h acima de 6 h de trabalho, 15 min entre 4 h e 6 h.)
 - O limite de 25 min é só alerta ou entra em avaliação? Proposta: só alerta.
-- Quem cadastra o PIN do crachá: o RH ou o próprio colaborador?
+- ~~Quem cadastra o PIN do crachá: o RH ou o próprio colaborador?~~ Os dois (ADR 0017): o RH gera um código de
+  primeiro acesso e a pessoa cria o próprio PIN; o RH ainda pode definir um PIN se precisar.
 
 ## Riscos
 

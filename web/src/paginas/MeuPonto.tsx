@@ -2,12 +2,15 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { Mensagem, Vazio, useTitulo } from '../componentes/comuns';
 import { Espelho } from '../componentes/Espelho';
-import { IconeAjustes, IconeMais, IconeMenos, IconeX } from '../componentes/icones';
+import { MeusFechamentos } from '../componentes/MeusFechamentos';
+import { IconeAjustes, IconeCafe, IconeEntrar, IconeMais, IconeMenos, IconeSair, IconeX } from '../componentes/icones';
+import { Seletor } from '../componentes/Seletor';
 import { api } from '../nucleo/api';
-import { ROTULO_REGISTRO, dataHora, mensagemDeErro, paraInstante } from '../nucleo/formato';
+import { ROTULO_REGISTRO, dataHora, hoje, mensagemDeErro, paraInstante } from '../nucleo/formato';
 import { useFuso } from '../nucleo/sessao';
 import { Registro, TipoRegistro } from '../nucleo/tipos';
 import { Dica } from '../componentes/Dica';
+import { CampoData, CampoHora } from '../componentes/CamposDataHora';
 
 type Pedido = { tipo: 'incluir'; data: string } | { tipo: 'desconsiderar'; registro: Registro };
 const TIPOS: TipoRegistro[] = ['ENTRADA', 'ALMOCO_INICIO', 'ALMOCO_FIM', 'SAIDA'];
@@ -30,6 +33,8 @@ export function MeuPonto() {
           <p>Seu mês num relance. Esqueceu ou errou uma marcação? Clique no horário para pedir que seja desconsiderado, ou em "Incluir" no dia.</p>
         </div>
       </div>
+
+      <MeusFechamentos />
 
       <Espelho permiteAjuste versao={versao} aoIncluir={(data) => setPedido({ tipo: 'incluir', data })}
         aoDesconsiderar={(registro) => setPedido({ tipo: 'desconsiderar', registro })} />
@@ -102,13 +107,10 @@ function PedidoAjuste({ pedido, fuso, aoFechar, aoEnviar }: { pedido: Pedido; fu
         </div>
         {pedido.tipo === 'incluir' ? (
           <div className="grade-form">
-            <label>Marcação
-              <select value={tipo} onChange={(e) => setTipo(e.target.value as TipoRegistro)}>
-                {TIPOS.map((t) => <option key={t} value={t}>{ROTULO_REGISTRO[t]}</option>)}
-              </select>
-            </label>
-            <label>Dia<input type="date" value={data} onChange={(e) => setData(e.target.value)} /></label>
-            <label>Horário<input type="time" value={horario} onChange={(e) => setHorario(e.target.value)} /></label>
+            <Seletor rotulo="Marcação" valor={tipo} aoMudar={setTipo}
+              opcoes={TIPOS.map((t) => ({ valor: t, rotulo: ROTULO_REGISTRO[t], icone: t === 'ENTRADA' || t === 'ALMOCO_FIM' ? <IconeEntrar /> : t === 'ALMOCO_INICIO' ? <IconeCafe /> : <IconeSair /> }))} />
+            <CampoData rotulo="Dia" valor={data} aoMudar={setData} max={hoje(fuso)} obrigatorio />
+            <CampoHora rotulo="Horário" valor={horario} aoMudar={setHorario} obrigatorio />
           </div>
         ) : (
           <Mensagem tipo="info">{ROTULO_REGISTRO[pedido.registro.tipo]} de <strong>{dataHora(pedido.registro.momento, fuso)}</strong>. Ela continua guardada,

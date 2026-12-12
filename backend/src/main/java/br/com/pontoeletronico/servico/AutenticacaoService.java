@@ -38,8 +38,15 @@ public class AutenticacaoService {
 
     /** @param fusoHorario fuso da empresa: o painel mostra horários e agrupa dias nele. */
     /** @param dispositivoId presente quando a sessão pode registrar ponto (navegador autorizado). */
+    /** @param pontoCelular o RH liberou o ponto pelo celular desta pessoa (ADR 0020): pode marcar fora do computador */
     public record Sessao(String token, Instant expiraEm, UUID usuarioId, UUID empresaId, Perfil perfil,
-                         String nome, UUID colaboradorId, String fusoHorario, UUID dispositivoId) {
+                         String nome, UUID colaboradorId, String fusoHorario, UUID dispositivoId,
+                         boolean pontoCelular) {
+
+        public Sessao(String token, Instant expiraEm, UUID usuarioId, UUID empresaId, Perfil perfil, String nome,
+                      UUID colaboradorId, String fusoHorario, UUID dispositivoId) {
+            this(token, expiraEm, usuarioId, empresaId, perfil, nome, colaboradorId, fusoHorario, dispositivoId, false);
+        }
     }
 
     private final UsuarioRepository usuarios;
@@ -55,6 +62,15 @@ public class AutenticacaoService {
     private final String hashFicticio;
     private final FacialService facial;
     private final double limiarFacial;
+    private br.com.pontoeletronico.dominio.CodigoAcessoRepository codigos;
+    private CadastroService cadastro;
+
+    /** Injeção por setter: o construtor já é grande e o primeiro acesso é opcional no fluxo. */
+    @org.springframework.beans.factory.annotation.Autowired
+    void primeiroAcesso(br.com.pontoeletronico.dominio.CodigoAcessoRepository codigos, CadastroService cadastro) {
+        this.codigos = codigos;
+        this.cadastro = cadastro;
+    }
 
     public AutenticacaoService(UsuarioRepository usuarios, EmpresaRepository empresas,
                                ColaboradorRepository colaboradores,
@@ -97,10 +113,9 @@ public class AutenticacaoService {
         limitador.registrarSucesso(chave);
 
         Usuario usuario = encontrado.get();
-        UUID colaboradorId = colaboradores.findByUsuarioId(usuario.getId())
-                .filter(c -> c.ativoEm(hoje()))
-                .map(Colaborador::getId)
-                .orElse(null);
+        Optional<Colaborador> vinculo = colaboradores.findByUsuarioId(usuario.getId()).filter(c -> c.ativoEm(hoje()));
+        UUID colaboradorId = vinculo.map(Colaborador::getId).orElse(null);
+        boolean celular = vinculo.map(Colaborador::isPontoCelular).orElse(false);
         UUID dispositivoId = colaboradorId == null ? null
                 : dispositivoValido(serial, tokenDispositivo)
                         .filter(d -> d.getColaboradorId().equals(colaboradorId))
@@ -110,7 +125,8 @@ public class AutenticacaoService {
                 ? emissor.paraDispositivo(usuario, colaboradorId, dispositivoId)
                 : emissor.paraPainel(usuario, colaboradorId);
         return new Sessao(token.token(), token.expiraEm(), usuario.getId(), usuario.getEmpresaId(),
-                usuario.getPerfil(), usuario.getNome(), colaboradorId, fusoDa(usuario.getEmpresaId()), dispositivoId);
+                usuario.getPerfil(), usuario.getNome(), colaboradorId, fusoDa(usuario.getEmpresaId()), dispositivoId,
+                celular);
     }
 
     /**
@@ -173,9 +189,45 @@ public class AutenticacaoService {
 
         Usuario u = usuario.get();
         UUID colaboradorId = colaborador.get().getId();
+        if (tipo == TipoCredencial.CPF && !colaborador.get().temCpf() && cadastro != null) {
+            cadastro.guardarCpfSeAusente(colaboradorId, tipo.normalizar(valor));
+        }
         EmissorToken.TokenEmitido token = emissor.paraDispositivo(u, colaboradorId, dispositivo.get().getId());
         return new Sessao(token.token(), token.expiraEm(), u.getId(), u.getEmpresaId(), u.getPerfil(), u.getNome(),
                 colaboradorId, fusoDa(u.getEmpresaId()), dispositivo.get().getId());
+    }
+
+    /**
+     * Primeiro acesso no computador autorizado: com o código de uso único que o RH entregou, a pessoa cria o
+     * próprio PIN e já entra. O computador precisa ser dela (o código sozinho não basta).
+     */
+    @Transactional
+    public Sessao primeiroAcesso(String serial, String tokenDispositivo, String codigo, String novoPin) {
+        String chave = "primeiro:" + serial;
+        limitador.verificar(chave);
+        Optional<Dispositivo> dispositivo = dispositivoValido(serial, tokenDispositivo);
+        Optional<Colaborador> colaborador = dispositivo.flatMap(d -> colaboradores.findById(d.getColaboradorId()))
+                .filter(c -> c.ativoEm(hoje()));
+        Optional<Usuario> usuario = colaborador.flatMap(c -> usuarios.findById(c.getUsuarioId())).filter(Usuario::isAtivo);
+        String digitos = codigo == null ? "" : codigo.replaceAll("\\D", "");
+        Optional<br.com.pontoeletronico.dominio.CodigoAcessoRepository.Codigo> valido = colaborador.stream()
+                .flatMap(c -> codigos.validos(c.getId(), relogio.instant()).stream())
+                .filter(c -> codificador.matches(digitos, c.hash()))
+                .findFirst();
+        if (usuario.isEmpty() || valido.isEmpty()) {
+            codificador.matches(digitos, hashFicticio); // tempo de resposta parecido com o de um código válido
+            limitador.registrarFalha(chave);
+            throw new ErroApi(org.springframework.http.HttpStatus.UNAUTHORIZED,
+                    "Código inválido ou vencido. Peça um novo ao RH.");
+        }
+        Colaborador c = colaborador.get();
+        cadastro.definirCredencial(c.getEmpresaId(), c.getId(), TipoCredencial.PIN, novoPin);
+        codigos.usar(valido.get().id(), relogio.instant());
+        limitador.registrarSucesso(chave);
+        Usuario u = usuario.get();
+        EmissorToken.TokenEmitido token = emissor.paraDispositivo(u, c.getId(), dispositivo.get().getId());
+        return new Sessao(token.token(), token.expiraEm(), u.getId(), u.getEmpresaId(), u.getPerfil(), u.getNome(),
+                c.getId(), fusoDa(u.getEmpresaId()), dispositivo.get().getId());
     }
 
     private Optional<Dispositivo> dispositivoValido(String serial, String tokenDispositivo) {
