@@ -25,3 +25,10 @@
   são código puro e testados em `AfdAejTest`; leiautes em `docs/rep-p/leiaute-afd-aej.md`. CPF só via `CofreDados`.
 - Celular (ADR 0020): `PontoService.registrar` aceita sessão sem dispositivo só se `colaborador.pontoCelular`;
   grava em `localizacao_marcacao` só distância/precisão/dentro. Nunca bloqueia por estar fora da área.
+- Atividade (fase 5, ADR 0022): `jornada/Atividade` (puro, testado) + `AtividadeService`. Só trechos ATIVO/OCIOSO;
+  o colaborador, o gestor e o RH veem o mesmo resumo. Trecho só do navegador autorizado (`exigirDispositivo`).
+- Projetos (fase 6, ADR 0023): `jornada/Alocacoes` (horas = alocação ∩ tempo trabalhado; saída esquecida não conta),
+  `ProjetoRepository`, `ProjetoService`, `ProjetosExternos` (GitHub/Jira; token nunca guardado; Jira só *.atlassian.net).
+- Login facial recusa o mesmo vetor duas vezes em 24 h (`descritor_usado`, HMAC com a chave biométrica).
+- `SegurancaTest` varre todas as rotas com `{id}`: rota nova com id entra no teste sozinha; se ela vazar dado de
+  outra empresa, o build quebra.

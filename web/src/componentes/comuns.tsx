@@ -13,7 +13,7 @@ export function useTitulo(titulo: string): void {
 export function Marca({ subtitulo = true, lado = 34 }: { subtitulo?: boolean; lado?: number }) {
   return (
     <div className="marca">
-      <img src="/logo.png" alt="" width={lado} height={lado} />
+      <img src={`${import.meta.env.BASE_URL}logo.png`} alt="" width={lado} height={lado} />
       <div>Ponto{subtitulo && <small>Gestão de jornada</small>}</div>
     </div>
   );

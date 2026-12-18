@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Interface do Ponto Eletr\u00f4nico: painel do RH, consulta do colaborador e tela de bater ponto",
+  "description": "Interface do Ponto Eletrônico: painel do RH, consulta do colaborador e tela de bater ponto",
   "scripts": {
     "dev": "vite",
     "start": "vite",
@@ -15,7 +15,9 @@
     "modelos": "node scripts/preparar-modelos.mjs",
     "predev": "node scripts/preparar-modelos.mjs",
     "prestart": "node scripts/preparar-modelos.mjs",
-    "prebuild": "node scripts/preparar-modelos.mjs"
+    "prebuild": "node scripts/preparar-modelos.mjs",
+    "build:demo": "tsc --noEmit && vite build --mode demo --base=/ponto-eletronico/ --outDir dist-demo && node -e \"require('fs').copyFileSync('dist-demo/index.html','dist-demo/404.html')\"",
+    "prebuild:demo": "node scripts/preparar-modelos.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist-mono": "^5.3.1",

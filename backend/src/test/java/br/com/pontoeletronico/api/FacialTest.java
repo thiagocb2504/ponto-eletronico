@@ -67,6 +67,23 @@ class FacialTest extends IntegracaoBase {
     }
 
     @Test
+    void mesmoVetorReenviadoERecusadoComoReplay() throws Exception {
+        Rh rh = novaEmpresaComRh();
+        Computador ana = novoColaboradorComComputador(rh, "305");
+        cadastrar(tokenDoComputador(ana), amostras(7), true);
+        List<Double> capturado = rosto(7, 0.02, 55);
+        loginFacial(ana, capturado).andExpect(status().isOk());
+        // Quem interceptou o vetor e o reenvia não entra: câmera ao vivo nunca gera dois vetores idênticos.
+        loginFacial(ana, capturado).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Leitura repetida. Olhe para a câmera de novo ou use o PIN."));
+        // Uma nova leitura (vetor diferente, mesma pessoa) entra normalmente.
+        loginFacial(ana, rosto(7, 0.02, 56)).andExpect(status().isOk());
+        // A impressão guardada não é o vetor: 32 bytes de HMAC.
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql("select octet_length(impressao) from descritor_usado where colaborador_id = :c")
+                .param("c", ana.colaboradorId()).query(Integer.class).list()).containsOnly(32);
+    }
+
+    @Test
     void rostoDeOutraPessoaERecusado() throws Exception {
         Rh rh = novaEmpresaComRh();
         Computador ana = novoColaboradorComComputador(rh, "301");

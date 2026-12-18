@@ -133,7 +133,7 @@ public class AutenticacaoService {
      * RF01 por rosto: verificação 1:1. O computador autorizado diz quem deveria estar ali; o vetor calculado no
      * navegador (nunca a imagem) é comparado só com o template dessa pessoa. A prova de vida acontece no navegador.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public Sessao loginFacial(String serial, String tokenDispositivo, java.util.List<Double> descritor) {
         String chave = "dispositivo:" + serial;
         limitador.verificar(chave);
@@ -153,6 +153,11 @@ public class AutenticacaoService {
         if (distancia.get() > limiarFacial) {
             limitador.registrarFalha(chave);
             throw new ErroApi(org.springframework.http.HttpStatus.UNAUTHORIZED, "Rosto não reconhecido. Tente de novo ou use o PIN.");
+        }
+        if (!facial.registrarUso(c.getId(), descritor)) {
+            // Vetor idêntico a um já aceito: reenvio de uma leitura capturada, não uma câmera ao vivo.
+            limitador.registrarFalha(chave);
+            throw new ErroApi(org.springframework.http.HttpStatus.UNAUTHORIZED, "Leitura repetida. Olhe para a câmera de novo ou use o PIN.");
         }
         limitador.registrarSucesso(chave);
         Usuario u = usuario.get();

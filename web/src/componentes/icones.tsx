@@ -58,3 +58,6 @@ export const IconeLocal = () => <Icone><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 1
 export const IconeCelular = () => <Icone><rect x="7" y="2.5" width="10" height="19" rx="2.5" /><path d="M11 18.5h2" /></Icone>;
 export const IconeDocumento = () => <Icone><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></Icone>;
 export const IconeTurno = () => <Icone><path d="M3 12a9 9 0 1 0 9-9" /><path d="M3 4v4h4M12 7v5l3 2" /></Icone>;
+/** Atividade agregada: barras de nível (ativo/ocioso), sem nada que lembre tela ou teclado. */
+export const IconePulso = () => <Icone><path d="M4 20V10M9 20V4M14 20v-7M19 20v-11" /></Icone>;
+export const IconeMenu = () => <Icone><path d="M4 7h16M4 12h16M4 17h16" /></Icone>;

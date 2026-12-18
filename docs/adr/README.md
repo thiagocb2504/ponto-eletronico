@@ -26,3 +26,6 @@ Decisão superada não é apagada: ganha status "Substituída por NNNN".
 | [0019](0019-rep-p-portaria-671.md) | REP-P: CPF cifrado, AFD, AEJ e comprovante assinado | Aceita (pendente INPI, certificado e jurídico) |
 | [0020](0020-ponto-pelo-celular.md) | Ponto pelo celular com área permitida | Aceita (exceção à 0011) |
 | [0021](0021-lgpd-canal-do-titular.md) | LGPD: canal do titular, aceite dos termos e minutas | Aceita (minutas pendentes de jurídico) |
+| [0022](0022-atividade-agregada.md) | Atividade agregada no navegador (Idle Detection) | Aceita (pendente política e jurídico) |
+| [0023](0023-projetos-e-alocacao.md) | Projetos, alocação e importação do Jira/GitHub | Aceita |
+| [0024](0024-demonstracao-github-pages.md) | Demonstração no GitHub Pages, sem servidor | Aceita |

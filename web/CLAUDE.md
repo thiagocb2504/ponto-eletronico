@@ -59,3 +59,11 @@
 - Portaria 671: tela `Fiscalizacao` (RH) e comprovante com CPF, INPI, hash e "Baixar PDF" (assinado no servidor).
 - Não usar as skills/bibliotecas de 3D e animação instaladas no ambiente.
 - Atividade (fase 5): o colaborador precisa ver exatamente os mesmos dados de atividade que o RH vê.
+- Atividade (ADR 0022): `nucleo/atividade.ts` (Idle Detection; lógica pura `Segmentador` testada), `componentes/atividade.tsx`
+  (`ResumoDaAtividade` é o MESMO para colaborador, gestor e RH), `componentes/NaJornada.tsx` (projeto e medição na tela de
+  ponto). Ativo usa a cor de trabalho e ocioso a de intervalo (par já validado).
+- Projetos (ADR 0023): `paginas/Projetos.tsx` (equipe; cadastro e importação só para o RH).
+- Demonstração (ADR 0024): `src/demo/*` só entra na build `npm run build:demo` (`VITE_DEMO=true`). Toda rota nova da
+  API precisa de uma rota equivalente em `demo/servidor.ts`, senão a demo do portfólio quebra. Caminhos de arquivos
+  públicos sempre com `import.meta.env.BASE_URL` (o Pages serve em `/ponto-eletronico/`).
+- Celular: a barra inferior mostra 4 telas e "Mais" (folha com o resto).

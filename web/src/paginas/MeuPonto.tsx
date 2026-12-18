@@ -6,7 +6,9 @@ import { MeusFechamentos } from '../componentes/MeusFechamentos';
 import { IconeAjustes, IconeCafe, IconeEntrar, IconeMais, IconeMenos, IconeSair, IconeX } from '../componentes/icones';
 import { Seletor } from '../componentes/Seletor';
 import { api } from '../nucleo/api';
-import { ROTULO_REGISTRO, dataHora, hoje, mensagemDeErro, paraInstante } from '../nucleo/formato';
+import { ROTULO_REGISTRO, dataHora, hoje, inicioDoMes, mensagemDeErro, paraInstante } from '../nucleo/formato';
+import { AtividadeDoPeriodo } from '../componentes/atividade';
+import { MeusProjetos } from '../componentes/NaJornada';
 import { useFuso } from '../nucleo/sessao';
 import { Registro, TipoRegistro } from '../nucleo/tipos';
 import { Dica } from '../componentes/Dica';
@@ -58,6 +60,9 @@ export function MeuPonto() {
           {!ajustes.data?.length && <Vazio icone={<IconeAjustes />}>Nenhum pedido até agora.</Vazio>}
         </div>
       </section>
+
+      <MeusProjetos de={inicioDoMes(hoje(fuso))} ate={hoje(fuso)} />
+      <AtividadeDoPeriodo fuso={fuso} />
 
       {pedido && (
         <PedidoAjuste pedido={pedido} fuso={fuso} aoFechar={() => setPedido(null)} aoEnviar={async () => {

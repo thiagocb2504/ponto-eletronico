@@ -72,6 +72,39 @@ public class FacialService {
     public void apagar(UUID empresaId, UUID colaboradorId) {
         colaboradores.findByIdAndEmpresaId(colaboradorId, empresaId).orElseThrow(() -> ErroApi.naoEncontrado("Colaborador"));
         credenciais.eliminarTemplatesFaciais(colaboradorId);
+        jdbc.sql("delete from descritor_usado where colaborador_id = :c").param("c", colaboradorId).update();
+    }
+
+    /** Guarda só por 24 h: o suficiente para recusar reenvio; depois some (minimização, LGPD art. 6º, III). */
+    static final java.time.Duration GUARDA_IMPRESSAO = java.time.Duration.ofHours(24);
+
+    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void antiReplay(org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * Registra a impressão do vetor aceito. Devolve false se o mesmo vetor já foi usado nas últimas 24 h (replay).
+     */
+    @Transactional
+    public boolean registrarUso(UUID colaboradorId, List<Double> descritor) {
+        return jdbc.sql("""
+                        insert into descritor_usado (colaborador_id, impressao, usado_em) values (:colaborador, :impressao, :agora)
+                        on conflict do nothing
+                        """)
+                .param("colaborador", colaboradorId).param("impressao", cofre.impressao(colaboradorId, descritor))
+                .param("agora", java.time.OffsetDateTime.ofInstant(relogio.instant(), java.time.ZoneOffset.UTC))
+                .update() == 1;
+    }
+
+    /** Tarefa de fundo: apaga impressões com mais de 24 h. */
+    @Transactional
+    public int limparImpressoes() {
+        return jdbc.sql("delete from descritor_usado where usado_em < :limite")
+                .param("limite", java.time.OffsetDateTime.ofInstant(relogio.instant().minus(GUARDA_IMPRESSAO), java.time.ZoneOffset.UTC))
+                .update();
     }
 
     /** Menor distância entre o vetor enviado e as amostras cadastradas; vazio se não houver cadastro. */

@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { CameraFacial } from '../componentes/CameraFacial';
 import { Mensagem, useTitulo } from '../componentes/comuns';
@@ -17,6 +17,9 @@ import { Sessao, TipoCredencial } from '../nucleo/tipos';
 const CREDENCIAIS: { valor: TipoCredencial; rotulo: string; campo: string }[] = [
   { valor: 'PIN', rotulo: 'PIN', campo: 'PIN do crachá' }, { valor: 'CPF', rotulo: 'CPF', campo: 'CPF' }, { valor: 'RG', rotulo: 'RG', campo: 'RG' },
 ];
+
+/** Só na build de demonstração (GitHub Pages): atalhos para entrar como RH, gestor ou colaboradora. */
+const AcessoDemo = import.meta.env.VITE_DEMO === 'true' ? lazy(() => import('../demo/AcessoDemo').then((m) => ({ default: m.AcessoDemo }))) : null;
 
 /** RF01. Num computador autorizado, o padrão é PIN do crachá; fora dele, só e-mail e senha. */
 export function Login() {
@@ -104,6 +107,7 @@ export function Login() {
           : <p className="nota">Para bater o ponto, use o computador de trabalho autorizado pelo RH. Aqui você também consulta horários, saldo e ajustes.</p>}
       </div>
       {motivoSaida === 'expirou' && <Mensagem tipo="aviso">Sua sessão expirou. Entre de novo.</Mensagem>}
+      {AcessoDemo && <Suspense fallback={null}><AcessoDemo aoEntrar={(s) => { origem.current = document.activeElement as HTMLElement; concluirLogin(s); }} /></Suspense>}
 
       {nav && (
         <div className="segmentado" role="tablist" aria-label="Forma de entrar">

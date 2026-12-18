@@ -33,9 +33,9 @@ export function carregarMotor(): Promise<Motor> {
       import('@mediapipe/tasks-vision'),
       import('@vladmandic/face-api'),
     ]);
-    const arquivos = await FilesetResolver.forVisionTasks('/modelos/mediapipe');
+    const arquivos = await FilesetResolver.forVisionTasks(`${import.meta.env.BASE_URL}modelos/mediapipe`);
     const opcoes = (delegate: 'GPU' | 'CPU') => ({
-      baseOptions: { modelAssetPath: '/modelos/face_landmarker.task', delegate },
+      baseOptions: { modelAssetPath: `${import.meta.env.BASE_URL}modelos/face_landmarker.task`, delegate },
       runningMode: 'VIDEO' as const,
       numFaces: 2,
       outputFaceBlendshapes: true,
@@ -49,7 +49,7 @@ export function carregarMotor(): Promise<Motor> {
     const tf = faceapi.tf as unknown as { setBackend: (b: string) => Promise<boolean>; ready: () => Promise<void> };
     await tf.setBackend('webgl').catch(() => tf.setBackend('cpu'));
     await tf.ready();
-    await faceapi.nets.faceRecognitionNet.loadFromUri('/modelos/face-api');
+    await faceapi.nets.faceRecognitionNet.loadFromUri(`${import.meta.env.BASE_URL}modelos/face-api`);
     const descrever = async (recorte: HTMLCanvasElement) => {
       const vetor = await faceapi.computeFaceDescriptor(recorte);
       return Array.from(Array.isArray(vetor) ? vetor[0]! : vetor);

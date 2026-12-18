@@ -25,7 +25,7 @@
 		try_files {path} /index.html
 		header /index.html Cache-Control "no-cache"
 		# 'wasm-unsafe-eval': o reconhecimento facial (MediaPipe) roda em WebAssembly. Não libera eval de JavaScript.
-		header Permissions-Policy "camera=(self), microphone=(), geolocation=(self)"
+		header Permissions-Policy "camera=(self), microphone=(), geolocation=(self), idle-detection=(self)"
 		header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		file_server
 	}

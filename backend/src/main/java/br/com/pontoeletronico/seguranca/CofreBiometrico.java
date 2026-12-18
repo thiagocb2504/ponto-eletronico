@@ -70,6 +70,23 @@ public class CofreBiometrico {
         }
     }
 
+    /**
+     * Impressão de um vetor (HMAC-SHA256 com a chave biométrica): identifica o mesmo vetor reenviado sem guardar nada
+     * que permita reconstruí-lo. Usada só para recusar replay no login facial.
+     */
+    public byte[] impressao(UUID colaboradorId, List<Double> descritor) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(chave.getEncoded(), "HmacSHA256"));
+            mac.update(colaboradorId.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.allocate(descritor.size() * Float.BYTES);
+            descritor.forEach(v -> buffer.putFloat(v.floatValue()));
+            return mac.doFinal(buffer.array());
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException("HMAC indisponível", e);
+        }
+    }
+
     public static double distancia(float[] a, float[] b) {
         double soma = 0;
         for (int i = 0; i < DIMENSAO; i++) {

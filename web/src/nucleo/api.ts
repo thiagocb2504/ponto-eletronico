@@ -5,6 +5,8 @@ import {
   EntradaAuditoria, EventoPonto, Fechamento, Feriado, LinhaFechamento, MeuAcesso, NavegadorAutorizado, NovoColaborador,
   Pendencia, PedidoAusencia, Perfil, Registro, ResultadoFechamento, ResultadoRegistro, ResumoPeriodo, Sessao,
   SistemaOperacional, SituacaoFacial, StatusAjuste, StatusAusencia, StatusColaborador, TipoCredencial, TipoRegistro,
+  AlocacaoEquipe, AtividadeColaborador, JustificativaOciosidade, MinhaAlocacao, OrigemProjeto, Projeto, ResultadoImportacaoProjetos,
+  ResumoAtividade, TrechoAtividade,
 } from './tipos';
 
 type Params = Record<string, string | number>;
@@ -14,6 +16,7 @@ type Params = Record<string, string | number>;
  * 401 fora do login encerra a sessão.
  */
 async function chamar<T>(metodo: string, caminho: string, corpo?: unknown, params?: Params): Promise<T> {
+  if (import.meta.env.VITE_DEMO === 'true') return chamarDemo<T>(metodo, caminho, corpo, params);
   const cabecalhos: Record<string, string> = { Accept: 'application/json' };
   const token = caminho.startsWith('/api/auth/') ? null : tokenAtual();
   if (token) {
@@ -47,6 +50,12 @@ async function chamar<T>(metodo: string, caminho: string, corpo?: unknown, param
  * O nome vem do servidor (Content-Disposition) quando houver; devolve se o arquivo saiu assinado (X-Assinado).
  */
 async function baixar(caminho: string, nome: string): Promise<{ assinado: boolean }> {
+  if (import.meta.env.VITE_DEMO === 'true') {
+    const { baixarDemo } = await import('../demo/servidor');
+    const arquivo = await baixarDemo(caminho, tokenAtual());
+    salvarArquivo(arquivo.conteudo, arquivo.nome);
+    return { assinado: false };
+  }
   const token = tokenAtual();
   const resposta = await fetch(caminho, { headers: token ? { Authorization: `Bearer ${token}` } : {} }).catch(() => {
     throw new ErroHttp(0);
@@ -57,13 +66,32 @@ async function baixar(caminho: string, nome: string): Promise<{ assinado: boolea
   }
   const disposicao = resposta.headers.get('Content-Disposition') ?? '';
   const doServidor = /filename="?([^";]+)"?/.exec(disposicao)?.[1];
-  const url = URL.createObjectURL(await resposta.blob());
+  salvarArquivo(await resposta.blob(), doServidor ?? nome);
+  return { assinado: resposta.headers.get('X-Assinado') === 'true' };
+}
+
+function salvarArquivo(conteudo: Blob, nome: string): void {
+  const url = URL.createObjectURL(conteudo);
   const a = document.createElement('a');
   a.href = url;
-  a.download = doServidor ?? nome;
+  a.download = nome;
   a.click();
   URL.revokeObjectURL(url);
-  return { assinado: resposta.headers.get('X-Assinado') === 'true' };
+}
+
+/**
+ * Build de demonstração (GitHub Pages, sem backend): as mesmas chamadas são atendidas no navegador por
+ * demo/servidor.ts, com dados fictícios. Na build normal esta função nunca roda e o módulo nem entra no pacote.
+ */
+async function chamarDemo<T>(metodo: string, caminho: string, corpo?: unknown, params?: Params): Promise<T> {
+  const { atender } = await import('../demo/servidor');
+  const url = params ? `${caminho}?${new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]))}` : caminho;
+  try {
+    return (await atender(metodo, url, corpo, caminho.startsWith('/api/auth/') ? null : tokenAtual())) as T;
+  } catch (e) {
+    if (e instanceof ErroHttp && e.status === 401 && !caminho.startsWith('/api/auth/')) sair('expirou');
+    throw e;
+  }
 }
 
 export const api = {
@@ -175,6 +203,28 @@ export const api = {
       registros: eventos.map(({ id, tipo, momento, offline, localizacao }) => ({ id, tipo, momento, offline, localizacao })),
     }),
   heartbeat: () => chamar<{ recebidoEm: string }>('POST', '/api/dispositivo/heartbeat'),
+
+  // Fase 5: atividade agregada (RF04, RF05, RF10, RF15)
+  enviarAtividade: (trechos: readonly TrechoAtividade[]) =>
+    chamar<{ novos: number }>('POST', '/api/ponto/atividade', { trechos }),
+  minhaAtividade: (de: string, ate: string) => chamar<ResumoAtividade>('GET', '/api/ponto/atividade', undefined, { de, ate }),
+  justificarOciosidade: (inicio: string, fim: string, justificativa: JustificativaOciosidade, texto: string, de: string, ate: string) =>
+    chamar<ResumoAtividade>('POST', '/api/ponto/atividade/justificativa', { inicio, fim, justificativa, texto: texto || undefined, de, ate }),
+  atividadeEquipe: (de: string, ate: string) => chamar<AtividadeColaborador[]>('GET', '/api/equipe/atividade', undefined, { de, ate }),
+  atividadeDe: (id: string, de: string, ate: string) =>
+    chamar<ResumoAtividade>('GET', `/api/equipe/colaboradores/${id}/atividade`, undefined, { de, ate }),
+
+  // Fase 6: projetos e alocação (RF03, RF11)
+  projetosAtivos: () => chamar<Projeto[]>('GET', '/api/ponto/projetos'),
+  minhaAlocacao: (de: string, ate: string) => chamar<MinhaAlocacao>('GET', '/api/ponto/alocacao', undefined, { de, ate }),
+  escolherProjeto: (projetoId: string | null) => chamar<void>('PUT', '/api/ponto/alocacao', { projetoId }),
+  alocacaoEquipe: (de: string, ate: string) => chamar<AlocacaoEquipe>('GET', '/api/equipe/alocacao', undefined, { de, ate }),
+  projetos: () => chamar<Projeto[]>('GET', '/api/rh/projetos'),
+  criarProjeto: (nome: string, descricao: string) => chamar<Projeto>('POST', '/api/rh/projetos', { nome, descricao: descricao || undefined }),
+  editarProjeto: (id: string, nome: string, descricao: string | undefined, ativo: boolean) =>
+    chamar<Projeto>('PUT', `/api/rh/projetos/${id}`, { nome, descricao: descricao || undefined, ativo }),
+  importarProjetos: (origem: Exclude<OrigemProjeto, 'MANUAL'>, conta: string, email?: string, token?: string) =>
+    chamar<ResultadoImportacaoProjetos>('POST', '/api/rh/projetos/importacao', { origem, conta, email: email || undefined, token: token || undefined }),
 
   // LGPD (ADR 0021): qualquer pessoa logada; a fila de pedidos é do RH
   termos: () => chamar<SituacaoTermos>('GET', '/api/conta/termos'),

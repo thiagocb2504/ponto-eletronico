@@ -11,6 +11,8 @@ import { PrimeirosPassos } from './paginas/PrimeirosPassos';
 import { MinhasAusencias } from './paginas/MinhasAusencias';
 import { Ajustes } from './paginas/Ajustes';
 import { Ativar } from './paginas/Ativar';
+import { Atividade } from './paginas/Atividade';
+import { Projetos } from './paginas/Projetos';
 import { Auditoria } from './paginas/Auditoria';
 import { ColaboradorDetalhe } from './paginas/ColaboradorDetalhe';
 import { Colaboradores } from './paginas/Colaboradores';
@@ -59,6 +61,8 @@ export const roteador = createBrowserRouter([
       { path: 'colaboradores', element: <ExigeEquipe><Colaboradores /></ExigeEquipe> },
       { path: 'colaboradores/:id', element: <ExigeEquipe><ColaboradorDetalhe /></ExigeEquipe> },
       { path: 'ajustes', element: <ExigeEquipe><Ajustes /></ExigeEquipe> },
+      { path: 'atividade', element: <ExigeEquipe><Atividade /></ExigeEquipe> },
+      { path: 'projetos', element: <ExigeEquipe><Projetos /></ExigeEquipe> },
       { path: 'calendario', element: <ExigeEquipe><Calendario /></ExigeEquipe> },
       { path: 'fechamento', element: <ExigeRh><Fechamento /></ExigeRh> },
       { path: 'fiscalizacao', element: <ExigeRh><Fiscalizacao /></ExigeRh> },
@@ -73,4 +77,5 @@ export const roteador = createBrowserRouter([
     ],
   },
   { path: '*', element: <Navigate to="/" replace /> },
-]);
+// No GitHub Pages o app fica numa subpasta (/ponto-eletronico/); em produção, na raiz.
+], { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' });

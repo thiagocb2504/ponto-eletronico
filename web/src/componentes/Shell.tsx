@@ -8,7 +8,7 @@ import { origemDe, transicaoDeSessao } from '../nucleo/transicao-sessao';
 import { AlternarTema, Avatar, Marca, SeletorTema } from './comuns';
 import {
   IconeAjustes, IconeAtividade, IconeBandeira, IconeCadeado, IconeCalendario, IconeChave, IconeEscudo, IconeMala, IconePessoas,
-  IconeCheck, IconeDocumento, IconeEscudoLgpd, IconeExpandir, IconeRecolher, IconeRelogio, IconeSair,
+  IconeCheck, IconeDocumento, IconeMaleta, IconeMenu, IconePulso, IconeEscudoLgpd, IconeExpandir, IconeRecolher, IconeRelogio, IconeSair,
 } from './icones';
 import { AceiteTermos } from './AceiteTermos';
 import { Dica } from './Dica';
@@ -66,6 +66,8 @@ export function Shell() {
     { para: '/status', rotulo: 'Agora', icone: <IconeAtividade /> },
     { para: '/colaboradores', rotulo: rh ? 'Colaboradores' : 'Minha equipe', curto: 'Equipe', icone: <IconePessoas /> },
     { para: '/ajustes', rotulo: 'Solicitações', curto: 'Pedidos', icone: <IconeAjustes />, contador: solicitacoes || undefined },
+    { para: '/atividade', rotulo: 'Atividade', icone: <IconePulso /> },
+    { para: '/projetos', rotulo: 'Projetos', icone: <IconeMaleta /> },
     { para: '/calendario', rotulo: 'Calendário', icone: <IconeBandeira /> },
     ...(rh ? [
       { para: '/fechamento', rotulo: 'Fechamento', icone: <IconeCadeado /> },
@@ -74,6 +76,10 @@ export function Shell() {
       { para: '/auditoria', rotulo: 'Auditoria', icone: <IconeEscudo /> },
     ] : []),
   ] : [];
+
+  /** Celular: a barra inferior mostra 4 telas e "Mais" abre o resto (antes, o que passava de 5 ficava inacessível). */
+  const todos = [...meuDia, ...equipe];
+  const [mais, setMais] = useState(false);
 
   const link = (i: Item) => {
     const nav = (
@@ -134,13 +140,30 @@ export function Shell() {
       <AceiteTermos />
 
       <nav className="barra-inferior" aria-label="Navegação">
-        {[...meuDia, ...equipe].slice(0, 5).map((i) => (
-          <NavLink key={i.para} to={i.para} className={classe}>
+        {[...meuDia, ...equipe].slice(0, todos.length > 5 ? 4 : 5).map((i) => (
+          <NavLink key={i.para} to={i.para} className={classe} onClick={() => setMais(false)}>
             {i.icone}<span>{i.curto ?? i.rotulo}</span>
             {i.contador && <span className="contador">{i.contador}</span>}
           </NavLink>
         ))}
+        {todos.length > 5 && (
+          <button type="button" className={`mais-celular${mais ? ' ativo' : ''}`} aria-expanded={mais} aria-controls="menu-mais" onClick={() => setMais(!mais)}>
+            <IconeMenu /><span>Mais</span>
+          </button>
+        )}
       </nav>
+      {mais && (
+        <div className="sobreposicao menu-mais-fundo" role="presentation" onClick={() => setMais(false)}>
+          <nav id="menu-mais" className="menu-mais" aria-label="Mais telas" onClick={(e) => e.stopPropagation()}>
+            {todos.slice(4).map((i) => (
+              <NavLink key={i.para} to={i.para} className={classe} onClick={() => setMais(false)}>
+                {i.icone}<span>{i.rotulo}</span>{i.contador && <span className="contador">{i.contador}</span>}
+              </NavLink>
+            ))}
+            <NavLink to="/privacidade" className={classe} onClick={() => setMais(false)}><IconeEscudoLgpd /><span>Privacidade</span></NavLink>
+          </nav>
+        </div>
+      )}
     </div>
   );
 }

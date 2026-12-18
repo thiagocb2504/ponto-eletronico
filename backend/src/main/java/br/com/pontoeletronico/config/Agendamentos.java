@@ -44,6 +44,16 @@ public class Agendamentos {
         if (n > 0) {
             log.debug("Limitador: {} janelas vencidas removidas", n);
         }
+        if (facial != null) {
+            facial.limparImpressoes();
+        }
+    }
+
+    private br.com.pontoeletronico.servico.FacialService facial;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void facial(br.com.pontoeletronico.servico.FacialService facial) {
+        this.facial = facial;
     }
 
     @EventListener(ApplicationReadyEvent.class)

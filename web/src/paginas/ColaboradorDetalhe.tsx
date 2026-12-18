@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, ReactNode, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { Avatar, Mensagem, Vazio, useTitulo } from '../componentes/comuns';
 import { Espelho } from '../componentes/Espelho';
 import { CartaoAusencia, FormAusencia } from '../componentes/Ausencias';
@@ -21,13 +21,16 @@ import { ehRh, useFuso, useSessao } from '../nucleo/sessao';
 import { CodigoGerado, Colaborador, DispositivoCriado, Escala, Perfil, SistemaOperacional, TipoCredencial } from '../nucleo/tipos';
 import { Dica } from '../componentes/Dica';
 import { CampoData, CampoHora } from '../componentes/CamposDataHora';
+import { AtividadeDoPeriodo } from '../componentes/atividade';
 
-type Aba = 'espelho' | 'ausencias' | 'jornada' | 'acesso' | 'computadores' | 'desligamento';
+type Aba = 'espelho' | 'ausencias' | 'atividade' | 'jornada' | 'acesso' | 'computadores' | 'desligamento';
 
 /** Página de um colaborador: espelho, credenciais, computadores autorizados e desligamento (RF08, RF09). */
 export function ColaboradorDetalhe() {
   const { id = '' } = useParams();
-  const [aba, setAba] = useState<Aba>('espelho');
+  const [busca] = useSearchParams();
+  const [aba, setAba] = useState<Aba>(busca.get('aba') === 'atividade' ? 'atividade' : 'espelho');
+  const fusoEmpresa = useFuso();
   const rh = ehRh(useSessao());
   const colaboradores = useQuery({ queryKey: ['colaboradores'], queryFn: api.colaboradores });
   const c = colaboradores.data?.find((x) => x.id === id);
@@ -37,7 +40,7 @@ export function ColaboradorDetalhe() {
   if (colaboradores.isLoading) return <div className="pagina"><div className="esqueleto esqueleto-pessoa" /></div>;
   if (!c) return <div className="pagina"><Mensagem tipo="erro">Colaborador não encontrado.</Mensagem></div>;
 
-  const abas: [Aba, string][] = [['espelho', 'Espelho de ponto'], ['ausencias', 'Férias e fechamentos']];
+  const abas: [Aba, string][] = [['espelho', 'Espelho de ponto'], ['ausencias', 'Férias e fechamentos'], ['atividade', 'Atividade']];
   if (rh) abas.push(['jornada', 'Escala e celular'], ['acesso', 'Acesso e equipe'], ['computadores', 'Computadores']);
   if (rh && !c.dataDesligamento) abas.push(['desligamento', 'Desligamento']);
   const gestor = c.gestorId ? colaboradores.data?.find((x) => x.id === c.gestorId) : undefined;
@@ -55,6 +58,7 @@ export function ColaboradorDetalhe() {
 
       {aba === 'espelho' && <Espelho colaboradorId={c.id} />}
       {aba === 'ausencias' && <AusenciasDoColaborador colaborador={c} />}
+      {aba === 'atividade' && <AtividadeDoPeriodo colaboradorId={c.id} fuso={fusoEmpresa} />}
       {aba === 'acesso' && (
         <div className="grade-2">
           <PrimeiroAcesso colaborador={c} />

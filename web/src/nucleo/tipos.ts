@@ -475,3 +475,109 @@ export interface Pendencia {
   /** Ex.: "1,2 km da área" (ponto pelo celular). */
   detalhe?: string;
 }
+
+// ---- Fase 5: atividade agregada (só ativo/ocioso; nunca tela, tecla, aba ou URL) ----
+
+export type EstadoAtividade = 'ATIVO' | 'OCIOSO';
+export type JustificativaOciosidade = 'REUNIAO' | 'CHAMADA' | 'PAUSA' | 'OUTRO';
+
+/** Trecho medido no navegador autorizado; o id torna o reenvio idempotente. */
+export interface TrechoAtividade {
+  id: string;
+  inicio: string;
+  fim: string;
+  estado: EstadoAtividade;
+}
+
+export interface Ociosidade {
+  inicio: string;
+  fim: string;
+  minutos: number;
+  alerta: boolean;
+  justificativa?: JustificativaOciosidade;
+  texto?: string;
+}
+
+export interface DiaAtividade {
+  data: string;
+  ativoMin: number;
+  ociosoMin: number;
+  alertas: Ociosidade[];
+}
+
+export interface ResumoAtividade {
+  dias: DiaAtividade[];
+  ativoMin: number;
+  ociosoMin: number;
+  mediaOciosaDiaMin: number;
+  alertas: number;
+  alertasPendentes: number;
+}
+
+export interface AtividadeColaborador {
+  colaboradorId: string;
+  nome: string;
+  matricula: string;
+  ativoMin: number;
+  ociosoMin: number;
+  mediaOciosaDiaMin: number;
+  diasMedidos: number;
+  alertas: number;
+  alertasPendentes: number;
+}
+
+// ---- Fase 6: projetos e alocação ----
+
+export type OrigemProjeto = 'MANUAL' | 'JIRA' | 'GITHUB';
+
+export interface Projeto {
+  id: string;
+  nome: string;
+  descricao?: string;
+  origem: OrigemProjeto;
+  idExterno?: string;
+  ativo: boolean;
+}
+
+export interface HorasProjeto {
+  projetoId: string;
+  projeto: string;
+  minutos: number;
+}
+
+export interface MinhaAlocacao {
+  atual?: Projeto;
+  desde?: string;
+  periodo: HorasProjeto[];
+}
+
+export interface LinhaProjeto {
+  projetoId: string;
+  projeto: string;
+  origem: OrigemProjeto;
+  ativo: boolean;
+  minutos: number;
+  pessoas: { colaboradorId: string; nome: string; minutos: number }[];
+}
+
+export interface LinhaPessoaProjeto {
+  colaboradorId: string;
+  nome: string;
+  matricula: string;
+  projetoAtualId?: string;
+  projetoAtual?: string;
+  minutos: number;
+  projetos: HorasProjeto[];
+}
+
+export interface AlocacaoEquipe {
+  projetos: LinhaProjeto[];
+  pessoas: LinhaPessoaProjeto[];
+  totalMin: number;
+}
+
+export interface ResultadoImportacaoProjetos {
+  novos: number;
+  existentes: number;
+  nomes: string[];
+}

@@ -55,6 +55,10 @@ rodar duas APIs atrás do Caddy (`reverse_proxy api1:8080 api2:8080`). As tarefa
 eventos de disponibilidade do AFD) podem rodar nas duas sem estrago.
 
 ## 7. Antes do primeiro cliente: teste de invasão
+Os itens abaixo já têm teste automatizado em `backend/.../api/SegurancaTest.java` (e `FacialTest`,
+`Fase5e6Test`), que roda em todo build: isolamento (varre todas as rotas com id, em todos os métodos, com tokens de
+outra empresa), JWT `none`/assinatura trocada/vencido, força bruta no PIN e no código de primeiro acesso, replay do
+vetor facial, imutabilidade, cabeçalhos/CORS e chaves no repositório. Isso **não** substitui o teste de terceiros.
 Contratar terceiros (com relatório) cobrindo pelo menos:
 - [ ] Isolamento entre empresas: trocar ids de outra empresa em todas as rotas `/api/rh`, `/api/equipe`, `/api/ponto`.
 - [ ] Gestor fora da própria equipe; colaborador em rotas de RH.

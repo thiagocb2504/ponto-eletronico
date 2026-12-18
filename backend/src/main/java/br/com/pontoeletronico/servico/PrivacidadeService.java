@@ -193,7 +193,30 @@ public class PrivacidadeService {
                         "motivoDecisao", a.getMotivoDecisao()))
                 .toList());
         m.put("fechamentos", fechamentos.doColaborador(c.getEmpresaId(), id));
+        Instant fimDosTempos = Instant.parse("9999-01-01T00:00:00Z");
+        // Fase 5: só o estado agregado (ativo/ocioso) e a justificativa que a própria pessoa deu.
+        m.put("atividade", atividades.entre(c.getEmpresaId(), List.of(id), Instant.EPOCH, fimDosTempos).stream()
+                .map(l -> mapa("inicio", l.trecho().inicio(), "fim", l.trecho().fim(), "estado", l.trecho().estado(),
+                        "justificativa", l.trecho().justificativa(), "texto", l.trecho().texto()))
+                .toList());
+        // Fase 6: em que projeto a pessoa disse estar e quando.
+        Map<UUID, String> nomesProjetos = new java.util.HashMap<>();
+        projetos.listar(c.getEmpresaId(), false).forEach(p -> nomesProjetos.put(p.id(), p.nome()));
+        m.put("alocacoesEmProjetos", projetos.alocacoesEntre(c.getEmpresaId(), List.of(id), Instant.EPOCH, fimDosTempos)
+                .stream().map(l -> mapa("projeto", nomesProjetos.get(l.alocacao().projetoId()),
+                        "inicio", l.alocacao().inicio(), "fim", l.alocacao().fim()))
+                .toList());
         return m;
+    }
+
+    private br.com.pontoeletronico.dominio.AtividadeRepository atividades;
+    private br.com.pontoeletronico.dominio.ProjetoRepository projetos;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void fases5e6(br.com.pontoeletronico.dominio.AtividadeRepository atividades,
+                  br.com.pontoeletronico.dominio.ProjetoRepository projetos) {
+        this.atividades = atividades;
+        this.projetos = projetos;
     }
 
     /** Mapa que aceita valor nulo (Map.of não aceita). */

@@ -14,6 +14,7 @@ import { lerLocalizacao } from '../nucleo/localizacao';
 import { marcaPeloCelular, useFuso, useSessao } from '../nucleo/sessao';
 import { TipoRegistro } from '../nucleo/tipos';
 import { Dica, DicaInfo } from '../componentes/Dica';
+import { MedicaoAtividade, ProjetoAtual } from '../componentes/NaJornada';
 
 const TIPOS: TipoRegistro[] = ['ENTRADA', 'ALMOCO_INICIO', 'ALMOCO_FIM', 'SAIDA'];
 const VERBO: Record<TipoRegistro, string> = {
@@ -161,6 +162,8 @@ export function Ponto() {
             <div><span>Próxima</span><strong className="linha">{ROTULO_REGISTRO[proxima]}<IconeDireita /></strong></div>
           </div>
           {mensagem && <Mensagem tipo={mensagem.tipo}>{mensagem.texto}</Mensagem>}
+          <ProjetoAtual trabalhando={resumo.estado === 'trabalhando'} dia={dia} fuso={fuso} />
+          {!celular && <MedicaoAtividade trabalhando={resumo.estado === 'trabalhando'} fuso={fuso} />}
           {celular && (
             <Mensagem tipo="info">
               Ponto pelo celular{acesso.data?.areaNome ? ` (área: ${acesso.data.areaNome})` : ''}. A localização é lida só no

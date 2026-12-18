@@ -51,7 +51,7 @@ export function Lembretes({ registrosHoje }: { registrosHoje: Pick<Registro, 'ti
       const chave = `ponto.avisado.${dia}.${l.tipo}`;
       if (document.hidden && !sessionStorage.getItem(chave)) {
         sessionStorage.setItem(chave, '1');
-        new Notification(l.titulo, { body: l.texto, icon: '/logo.png', tag: chave });
+        new Notification(l.titulo, { body: l.texto, icon: `${import.meta.env.BASE_URL}logo.png`, tag: chave });
       }
     }
   }, [lista, avisos, dia]);
