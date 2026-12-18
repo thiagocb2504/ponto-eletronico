@@ -73,10 +73,10 @@ class SegurancaTest extends IntegracaoBase {
         String tokenAlvo = tokenDoComputador(alvo);
         String registro = JsonPath.read(comToken(post("/api/ponto/registros"), tokenAlvo, json.writeValueAsString(Map.of(
                 "registros", List.of(Map.of("id", UUID.randomUUID(), "tipo", "ENTRADA",
-                        "momento", Instant.now().minus(1, ChronoUnit.HOURS).toString())))))
+                        "momento", Instant.now().minus(1, ChronoUnit.MINUTES).toString())))))
                 .andReturn().getResponse().getContentAsString(), "$[0].id");
 
-        String hoje = LocalDate.now().toString();
+        String hoje = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString(); // dia no fuso da empresa, não no do servidor
         String consulta = "?de=" + hoje + "&ate=" + hoje + "&competencia=" + hoje.substring(0, 7) + "&ano=2026&status=PENDENTE&limite=10";
         List<String> vazamentos = new ArrayList<>();
         int verificadas = 0;
@@ -108,7 +108,7 @@ class SegurancaTest extends IntegracaoBase {
         assertThat(verificadas).as("rotas com id verificadas").isGreaterThanOrEqualTo(60);
         assertThat(vazamentos).as("rotas que aceitaram id de outra empresa").isEmpty();
         // A vítima continua intacta.
-        getComToken("/api/ponto/registros?de=" + hoje + "&ate=" + hoje, tokenAlvo)
+        getComToken("/api/ponto/registros?de=" + LocalDate.parse(hoje).minusDays(1) + "&ate=" + hoje, tokenAlvo)
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$[0].id").value(registro));
     }
 
