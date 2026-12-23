@@ -74,6 +74,8 @@ export function Ponto() {
   const resumo = useMemo(() => resumirDia(marcas, fuso, new Date(minutoAtual * 60_000), carga, noturna ? dia : undefined),
     [marcas, fuso, minutoAtual, carga, noturna, dia]);
   const proxima = resumo.proxima;
+  // Último horário válido de cada marcação do dia, para o resumo embaixo da linha do tempo.
+  const horarioDe = (t: TipoRegistro) => marcas.filter((m) => m.tipo === t && !m.desconsiderada).map((m) => m.momento).sort().at(-1);
   const ultimoComprovante = [...(doServidor.data ?? [])].filter((r) => r.nsr && !r.desconsiderado).sort((a, b) => a.momento.localeCompare(b.momento)).at(-1);
   const Icone = ICONE[proxima];
 
@@ -134,11 +136,19 @@ export function Ponto() {
                 </Dica>
               ))}
             </div>
+            {/* A confirmação fica junto do botão: no celular, o resumo está fora da tela. */}
+            {mensagem && <Mensagem tipo={mensagem.tipo}>{mensagem.texto}</Mensagem>}
           </div>
 
-          <div className="empilhar">
+          <div className="empilhar seu-dia">
             <div className="linha entre"><h2>Seu dia</h2><LegendaDia /></div>
             <LinhaDoTempo dia={resumo} completa />
+            <dl className="marcacoes-dia">
+              {TIPOS.map((t) => {
+                const momento = horarioDe(t);
+                return <div key={t} className={momento ? 'feita' : undefined}><dt>{ROTULO_REGISTRO[t]}</dt><dd>{momento ? hora(momento, fuso) : <span aria-label="sem registro">—</span>}</dd></div>;
+              })}
+            </dl>
           </div>
         </section>
 
@@ -159,11 +169,8 @@ export function Ponto() {
                 ? <><span>1h de almoço às</span><strong>{hora(resumo.fimIntervaloMinimo.toISOString(), fuso)}</strong></>
                 : <><span className="linha">Previsão de saída<DicaInfo sobre="Previsão de saída" conteudo={`Quando você completa ${horas(carga)} hoje`} detalhe="Considera o que já trabalhou e supõe que não haverá outra pausa." /></span><strong>{resumo.previsaoSaida ? hora(resumo.previsaoSaida.toISOString(), fuso) : '—'}</strong></>}
             </div>
-            <div><span>Próxima</span><strong className="linha">{ROTULO_REGISTRO[proxima]}<IconeDireita /></strong></div>
+            <div><span>Próxima</span><strong>{ROTULO_REGISTRO[proxima]}</strong></div>
           </div>
-          {mensagem && <Mensagem tipo={mensagem.tipo}>{mensagem.texto}</Mensagem>}
-          <ProjetoAtual trabalhando={resumo.estado === 'trabalhando'} dia={dia} fuso={fuso} />
-          {!celular && <MedicaoAtividade trabalhando={resumo.estado === 'trabalhando'} fuso={fuso} />}
           {celular && (
             <Mensagem tipo="info">
               Ponto pelo celular{acesso.data?.areaNome ? ` (área: ${acesso.data.areaNome})` : ''}. A localização é lida só no
@@ -187,6 +194,11 @@ export function Ponto() {
           )}
           {doServidor.error && (doServidor.error as { status?: number }).status !== 0 && <Mensagem tipo="erro">{mensagemDeErro(doServidor.error)}</Mensagem>}
         </aside>
+
+        <section className="cartao cartao-corpo durante-jornada" aria-label="Durante a jornada">
+          <ProjetoAtual trabalhando={resumo.estado === 'trabalhando'} dia={dia} fuso={fuso} />
+          {!celular && <MedicaoAtividade trabalhando={resumo.estado === 'trabalhando'} fuso={fuso} />}
+        </section>
       </div>
     </div>
   );

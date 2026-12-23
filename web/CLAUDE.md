@@ -49,7 +49,7 @@
 - "Dia a dia": todas as linhas no mesmo eixo de horas do mês (`EixoHoras`), medidor contra 8 h e saldo divergente.
 - Gráficos em `componentes/graficos.tsx` (linha do tempo, anel, calendário), lógica em `nucleo/dia.ts` (testada).
 - Responsivo: menu lateral > 900 px; abaixo, barra superior + barra inferior. Tabelas usam `.tabela.responsiva`
-  com `data-rotulo` em cada célula para virar cartão no celular. Confira sempre em 1440 px e 390 px.
+  com `data-rotulo` em cada célula para virar cartão no celular (2 colunas; `.tres-colunas` na tabela, `.duas-colunas`/`.largura-total` na célula). Confira sempre em 1440 px e 390 px.
 - Logo: `docs/marca/logo-original.png` (lilás) e `logo-pistachio.png` (verde, gerada por `scripts/recolorir-logo.py`).
 - Sem script inline no `index.html`: o Caddy aplica CSP `script-src 'self'`.
 - Bater ponto: só em `/ponto`, com sessão de navegador autorizado ou celular liberado (`podeBaterPonto`,

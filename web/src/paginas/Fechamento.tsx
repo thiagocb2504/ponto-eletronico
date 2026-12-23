@@ -116,8 +116,12 @@ export function Fechamento() {
 
       <section className="cartao" aria-labelledby="titulo-lista-fech">
         <div className="cartao-cabecalho">
-          <div><h2 id="titulo-lista-fech">Colaboradores</h2><p>Banco de horas: saldo anterior mais o saldo do mês.</p></div>
-          <DicaInfo sobre="Fechamento" conteudo="Como funciona" detalhe="Fechar tira uma foto dos totais. Ajustes e ausências naquele mês ficam travados. Para corrigir depois, reabra (o histórico fica guardado)." />
+          <div>
+            <h2 id="titulo-lista-fech" className="linha">Colaboradores
+              <DicaInfo sobre="Fechamento" conteudo="Como funciona" detalhe="Fechar tira uma foto dos totais. Ajustes e ausências naquele mês ficam travados. Para corrigir depois, reabra (o histórico fica guardado)." />
+            </h2>
+            <p>Banco de horas: saldo anterior mais o saldo do mês.</p>
+          </div>
         </div>
         <div className="tabela-rolagem">
           <table className="tabela responsiva tabela-fechamento">
@@ -131,7 +135,7 @@ export function Fechamento() {
                 const [rotulo, tom] = f ? ROTULO_SITUACAO_FECHAMENTO[f.situacao] : estado === 'pronto' ? ['Pronto para fechar', 'neutro'] : ['Pendências', 'perigo'];
                 return (
                   <tr key={l.colaboradorId} className={`fech-${estado}`}>
-                    <td data-rotulo="Colaborador">
+                    <td className="principal-celula">
                       <Link to={`/colaboradores/${l.colaboradorId}`} className="pessoa-celula link-limpo">
                         <Avatar nome={l.nome} /><div><strong>{l.nome}</strong><span>Matrícula {l.matricula}</span></div>
                       </Link>

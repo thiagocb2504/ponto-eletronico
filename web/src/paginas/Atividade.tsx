@@ -87,7 +87,7 @@ export function Atividade() {
                   </td>
                   <td data-rotulo="Média ociosa/dia" className="num">{l.diasMedidos ? horas(l.mediaOciosaDiaMin) : '—'}</td>
                   <td data-rotulo="Dias" className="num">{l.diasMedidos}</td>
-                  <td data-rotulo="Alertas">
+                  <td data-rotulo="Alertas" className={l.alertas === 0 ? 'sem-valor' : undefined}>
                     {l.alertas === 0 ? <span className="nota">—</span>
                       : l.alertasPendentes ? <span className="selo alerta"><IconeAlerta />{l.alertas} · {l.alertasPendentes} sem justificativa</span>
                         : <span className="selo sucesso"><IconeCheck />{l.alertas} justificado{l.alertas > 1 ? 's' : ''}</span>}

@@ -53,7 +53,7 @@ export function Colaboradores() {
       </div>
 
       <div className="barra-ferramentas">
-        <BuscaPessoas valor={busca} aoMudar={setBusca} placeholder="Buscar por nome, matrícula, e-mail ou cargo"
+        <BuscaPessoas valor={busca} aoMudar={setBusca} placeholder="Nome, matrícula, e-mail ou cargo"
           pessoas={lista.map((c) => ({ id: c.id, nome: c.nome, matricula: c.matricula, detalhe: c.cargo ?? undefined }))}
           aoEscolher={(p) => navegar(`/colaboradores/${p.id}`)} />
         <div className="segmentado" role="group" aria-label="Situação">
@@ -65,7 +65,7 @@ export function Colaboradores() {
       {consulta.error && <Mensagem tipo="erro">{mensagemDeErro(consulta.error)}</Mensagem>}
 
       <div className="cartao">
-        <table className="tabela responsiva">
+        <table className="tabela responsiva tres-colunas">
           <thead><tr><th>Colaborador</th><th>Matrícula</th><th>Cargo</th><th>Escala</th><th>Admissão</th><th>Situação</th></tr></thead>
           <tbody>
             {filtrados.map((c) => (
@@ -75,7 +75,7 @@ export function Colaboradores() {
                   <div className="pessoa-celula"><Avatar nome={c.nome} /><div><strong>{c.nome}</strong><span>{c.email}</span></div></div>
                 </td>
                 <td data-rotulo="Matrícula" className="num">{c.matricula}</td>
-                <td data-rotulo="Cargo">{c.cargo || '—'}</td>
+                <td data-rotulo="Cargo" className="duas-colunas">{c.cargo || '—'}</td>
                 <td data-rotulo="Escala"><span className="escala-celula">{ESCALAS[c.escala]?.curto ?? c.escalaDescricao}<small className="num">{c.entradaPrevista ? `entrada ${c.entradaPrevista.slice(0, 5)}` : ''}</small></span></td>
                 <td data-rotulo="Admissão" className="num">{dataBr(c.dataAdmissao)}</td>
                 <td data-rotulo="Situação">

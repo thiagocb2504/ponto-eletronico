@@ -69,7 +69,7 @@ export function MeuRosto() {
 
       <div className="grade-rosto">
         <section className="cartao" aria-labelledby="titulo-situacao">
-          <div className="cartao-cabecalho"><div><h2 id="titulo-situacao">Situação</h2></div>
+          <div className="cartao-cabecalho"><div><h2 id="titulo-situacao">Reconhecimento facial</h2></div>
             {cadastrado ? <span className="selo sucesso"><IconeCheck />Cadastrado</span> : <span className="selo">Não cadastrado</span>}
           </div>
           <div className="cartao-corpo empilhar">
@@ -103,7 +103,7 @@ export function MeuRosto() {
                 </ol>
                 <label className="check termo">
                   <input type="checkbox" checked={aceito} onChange={(e) => setAceito(e.target.checked)} />
-                  <span>Li e aceito o termo de uso da biometria facial ao lado.</span>
+                  <span>Li e aceito o termo de uso da biometria facial.</span>
                 </label>
                 <button type="button" className="botao primario grande" disabled={!aceito} onClick={() => { setMsg(null); setEtapa('camera'); }}>Cadastrar meu rosto</button>
               </>
@@ -167,11 +167,14 @@ function CartaoPin() {
     <section className="cartao cartao-pin" aria-labelledby="titulo-pin">
       <div className="cartao-cabecalho">
         <div className="linha"><span className="pin-icone"><IconeChave /></span><div><h2 id="titulo-pin">PIN do crachá</h2><p>De 4 a 8 dígitos. Ninguém do RH vê o seu PIN.</p></div></div>
-        {temPin ? <span className="selo sucesso"><IconeCheck />Definido</span> : <span className="selo alerta">Ainda sem PIN</span>}
+        <div className="linha">
+          {temPin ? <span className="selo sucesso"><IconeCheck />Definido</span> : <span className="selo alerta">Ainda sem PIN</span>}
+          {!aberto && <button type="button" className="botao" onClick={() => setAberto(true)}><IconeChave />{temPin ? 'Trocar meu PIN' : 'Criar meu PIN'}</button>}
+        </div>
       </div>
-      <div className="cartao-corpo empilhar">
+      {(msg || aberto) && <div className="cartao-corpo empilhar">
         {msg && <Mensagem tipo={msg.tipo}>{msg.texto}</Mensagem>}
-        {aberto ? (
+        {aberto && (
           <form className="empilhar" onSubmit={salvar}>
             <div className="grade-form">
               {temPin && <label>PIN atual<input className="campo-pin" type="password" inputMode="numeric" autoComplete="current-password" value={atual} onChange={(e) => setAtual(e.target.value.replace(/\D/g, ''))} maxLength={8} required /></label>}
@@ -184,10 +187,8 @@ function CartaoPin() {
               <button type="submit" className="botao primario" disabled={enviando || invalido || !novo || !confirma}>{enviando ? 'Salvando…' : 'Salvar PIN'}</button>
             </div>
           </form>
-        ) : (
-          <button type="button" className="botao" onClick={() => setAberto(true)}><IconeChave />{temPin ? 'Trocar meu PIN' : 'Criar meu PIN'}</button>
         )}
-      </div>
+      </div>}
     </section>
   );
 }

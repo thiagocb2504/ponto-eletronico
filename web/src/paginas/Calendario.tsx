@@ -90,7 +90,7 @@ export function Calendario() {
       <div className="grade-calendario">
         <section className="cartao" aria-labelledby="titulo-meses">
           <div className="cartao-cabecalho">
-            <div><h2 id="titulo-meses">O ano inteiro</h2><p>Passe o mouse num dia marcado para ver o feriado.</p></div>
+            <div><h2 id="titulo-meses">O ano inteiro</h2><p>Passe o mouse ou toque num dia marcado para ver o feriado.</p></div>
             <div className="legenda"><span><i className="leg-feriado" />Feriado</span><span><i className="leg-fim-semana" />Fim de semana</span></div>
           </div>
           <div className="cartao-corpo meses-ano">

@@ -93,7 +93,7 @@ export function Projetos() {
                 onKeyDown={(e) => e.key === 'Enter' && navegar(`/colaboradores/${p.colaboradorId}`)}>
                 <td className="principal-celula"><div className="pessoa-celula"><Avatar nome={p.nome} /><div><strong>{p.nome}</strong><span>Matrícula {p.matricula}</span></div></div></td>
                 <td data-rotulo="Projeto agora">{p.projetoAtual ? <span className="selo marca">{p.projetoAtual}</span> : <span className="nota">Nenhum</span>}</td>
-                <td data-rotulo="Horas por projeto">{p.projetos.length ? p.projetos.map((h) => `${h.projeto} ${horas(h.minutos)}`).join(' · ') : <span className="nota">—</span>}</td>
+                <td data-rotulo="Horas por projeto" className="largura-total">{p.projetos.length ? p.projetos.map((h) => `${h.projeto} ${horas(h.minutos)}`).join(' · ') : <span className="nota">—</span>}</td>
                 <td data-rotulo="Total" className="num">{horas(p.minutos)}</td>
               </tr>
             ))}

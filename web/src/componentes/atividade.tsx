@@ -106,7 +106,7 @@ export function ResumoDaAtividade({ resumo, fuso, de, ate, podeJustificar, vazio
           <div><h2 id="titulo-atv-dias">Dia a dia</h2><p>Só o tempo medido com a jornada aberta. Almoço não entra.</p></div>
           <LegendaAtividade />
         </div>
-        <table className="tabela responsiva">
+        <table className="tabela responsiva tres-colunas">
           <thead><tr><th>Dia</th><th className="col-grafico">Ativo e ocioso</th><th className="num">Ativo</th><th className="num">Ocioso</th><th>Alertas</th></tr></thead>
           <tbody>
             {resumo.dias.map((d) => (

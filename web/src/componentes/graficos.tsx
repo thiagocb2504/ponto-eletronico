@@ -77,15 +77,17 @@ export function comRotulo(minutos: number[], distancia: number): boolean[] {
 
 /**
  * Régua de horas do "Dia a dia": a mesma janela para todas as linhas do mês, então os dias se comparam a olho
- * (entrou mais cedo, saiu mais tarde). Marcas a cada 2 h, alinhadas com a grade das linhas.
+ * (entrou mais cedo, saiu mais tarde). Marcas a cada 2 h, alinhadas com a grade das linhas; em janelas longas
+ * (turno que vai até a noite), a cada 4 h, para os rótulos não se encostarem.
  */
 export function EixoHoras({ janela }: { janela: [number, number] }) {
   const [inicio, fim] = janela;
   const marcas: number[] = [];
-  for (let h = Math.ceil(inicio / 120) * 120; h <= fim; h += 120) marcas.push(h);
+  const passo = fim - inicio > 14 * 60 ? 240 : 120;
+  for (let h = Math.ceil(inicio / passo) * passo; h <= fim; h += passo) marcas.push(h);
   return (
     <div className="eixo-horas" aria-hidden="true">
-      {marcas.map((h) => <span key={h} style={{ left: `${((h - inicio) / (fim - inicio)) * 100}%` }}>{String((h / 60) % 24).padStart(2, '0')}h</span>)}
+      {marcas.map((h) => <span key={h} className={h === fim ? 'no-fim' : undefined} style={{ left: `${((h - inicio) / (fim - inicio)) * 100}%` }}>{String((h / 60) % 24).padStart(2, '0')}h</span>)}
     </div>
   );
 }

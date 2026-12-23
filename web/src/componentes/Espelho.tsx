@@ -225,7 +225,7 @@ function LinhaDia({ d, registros, dia, fuso, destacado, permiteAjuste, aoDescons
           <span className={`selo dia-${d.tipoDia.toLowerCase()}`}>{d.descricaoDia ?? ROTULO_TIPO_DIA[d.tipoDia]}</span>
         )}
         {d.ocorrencias.map((o) => (
-          <span key={o} className={`selo ${OCORRENCIAS[o].inconsistencia ? 'perigo' : 'alerta'}`}>{OCORRENCIAS[o].rotulo}{o === 'ATRASO' ? ` ${d.atrasoMin} min` : ''}</span>
+          <span key={o} className={`selo ${OCORRENCIAS[o].inconsistencia ? 'perigo' : 'alerta'}`}>{OCORRENCIAS[o].rotulo}{o === 'ATRASO' ? ` ${d.atrasoMin < 60 ? `${d.atrasoMin} min` : horas(d.atrasoMin)}` : ''}</span>
         ))}
       </div>
       <div className="acoes-dia" role="cell">

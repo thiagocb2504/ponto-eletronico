@@ -55,7 +55,7 @@ export function Auditoria() {
       </div>
       {consulta.error && <Mensagem tipo="erro">{mensagemDeErro(consulta.error)}</Mensagem>}
       <div className="cartao">
-        <table className="tabela responsiva">
+        <table className="tabela responsiva tres-colunas">
           <thead><tr><th>Quando</th><th>Pessoa</th><th>Ação</th><th>Resultado</th><th>IP</th></tr></thead>
           <tbody>
             {filtradas.map((e) => {
@@ -64,7 +64,7 @@ export function Auditoria() {
                 <tr key={e.id}>
                   <td className="principal-celula num">{dataHora(e.momento, fuso)}</td>
                   <td data-rotulo="Pessoa">{e.usuarioNome ?? (e.usuarioId ? 'Usuário removido' : <span className="suave">Não autenticado</span>)}</td>
-                  <td data-rotulo="Ação"><span className="linha acao-audit">
+                  <td data-rotulo="Ação" className="largura-total"><span className="linha acao-audit">
                     <Dica conteudo={metodo === 'GET' ? 'Consulta' : 'Alteração'} detalhe={metodo === 'GET' ? 'Só leu dados' : 'Criou, mudou ou enviou dados'}><span className={`selo ${classeMetodo(metodo ?? '')}`}>{metodo}</span></Dica>
                     <span className="mono">{resto.join(' ')}</span></span></td>
                   <td data-rotulo="Resultado"><Dica conteudo={SIGNIFICADO[e.status ?? 0] ?? `Código ${e.status}`}><span className={`selo ${classeStatus(e.status)}`}>{e.status}</span></Dica></td>
