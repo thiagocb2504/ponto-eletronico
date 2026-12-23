@@ -1,13 +1,9 @@
-import { useEffect } from 'react';
 import { reiniciarDemo } from './servidor';
 import { removerAutorizacao } from '../nucleo/navegador';
 import { sair } from '../nucleo/sessao';
 
-/** Só na DEMONSTRAÇÃO: lembra que os dados são fictícios e permite recomeçar do zero. */
+/** Só na DEMONSTRAÇÃO: linha no topo, com lugar próprio (nunca por cima das telas), e o botão de recomeçar do zero. */
 export function FaixaDemo() {
-  useEffect(() => {
-    document.documentElement.classList.add('modo-demo');
-  }, []);
   function recomecar() {
     reiniciarDemo();
     removerAutorizacao();
@@ -18,8 +14,8 @@ export function FaixaDemo() {
   }
   return (
     <div className="faixa-demo" role="note">
-      <span><strong>Demonstração</strong> · empresa e pessoas fictícias, sem servidor</span>
-      <button type="button" className="botao pequeno fantasma" onClick={recomecar}>Recomeçar</button>
+      <span><strong>Demonstração</strong> com dados fictícios<span className="faixa-detalhe">, sem servidor</span></span>
+      <button type="button" onClick={recomecar}>Recomeçar</button>
     </div>
   );
 }

@@ -22,8 +22,9 @@ const consultas = new QueryClient({
 createRoot(document.getElementById('raiz')!).render(
   <StrictMode>
     <QueryClientProvider client={consultas}>
+      {/* O espaço da faixa já fica reservado enquanto ela carrega: a tela não pula. */}
+      {FaixaDemo && <Suspense fallback={<div className="faixa-demo" />}><FaixaDemo /></Suspense>}
       <RouterProvider router={roteador} />
-      {FaixaDemo && <Suspense fallback={null}><FaixaDemo /></Suspense>}
     </QueryClientProvider>
   </StrictMode>,
 );
