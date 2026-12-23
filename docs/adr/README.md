@@ -29,3 +29,4 @@ Decisão superada não é apagada: ganha status "Substituída por NNNN".
 | [0022](0022-atividade-agregada.md) | Atividade agregada no navegador (Idle Detection) | Aceita (pendente política e jurídico) |
 | [0023](0023-projetos-e-alocacao.md) | Projetos, alocação e importação do Jira/GitHub | Aceita |
 | [0024](0024-demonstracao-github-pages.md) | Demonstração no GitHub Pages, sem servidor | Aceita |
+| [0025](0025-encerramento-de-acesso-no-desligamento.md) | Desligamento encerra as sessões abertas | Aceita |

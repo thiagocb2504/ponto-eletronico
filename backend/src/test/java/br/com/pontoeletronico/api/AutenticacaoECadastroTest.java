@@ -183,6 +183,54 @@ class AutenticacaoECadastroTest extends IntegracaoBase {
         loginDispositivo(a, "PIN", a.pin()).andExpect(status().isUnauthorized());
     }
 
+    /** O token continua assinado e no prazo, mas a conta não vale mais: quem estava com a tela aberta sai na hora. */
+    @Test
+    void desligamentoEncerraSessaoAbertaMasRecebeMarcacaoFeitaAntes() throws Exception {
+        Rh rh = novaEmpresaComRh();
+        Computador a = novoColaboradorComComputador(rh, "011");
+        Computador colega = novoColaboradorComComputador(rh, "012");
+        String token = tokenDoComputador(a);
+        String tokenColega = tokenDoComputador(colega);
+        java.time.Instant antes = java.time.Instant.now().minusSeconds(120);
+        String jornada = "/api/ponto/registros?de=2026-12-01&ate=2026-12-02";
+        getComToken(jornada, token).andExpect(status().isOk());
+
+        desligar(rh, a);
+
+        getComToken(jornada, token).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Seu acesso foi encerrado. Fale com o RH."));
+        comToken(post("/api/dispositivo/heartbeat"), token, null).andExpect(status().isUnauthorized());
+        getComToken(jornada, tokenColega).andExpect(status().isOk());
+
+        Thread.sleep(5); // garante um instante posterior ao desligamento
+        comToken(post("/api/ponto/registros"), token, json.writeValueAsString(Map.of("registros", java.util.List.of(
+                Map.of("id", java.util.UUID.randomUUID(), "tipo", "ENTRADA", "momento", antes.toString()),
+                Map.of("id", java.util.UUID.randomUUID(), "tipo", "SAIDA", "momento", java.time.Instant.now().toString())))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].situacao").value("CRIADO"))
+                .andExpect(jsonPath("$[1].situacao").value("REJEITADO"));
+    }
+
+    @Test
+    void gestorDesligadoPerdeOAcessoAEquipe() throws Exception {
+        Rh rh = novaEmpresaComRh();
+        Computador gestor = novoColaboradorComComputador(rh, "013");
+        comToken(put("/api/rh/colaboradores/" + gestor.colaboradorId() + "/perfil"), rh.token(),
+                json.writeValueAsString(Map.of("perfil", "GESTOR"))).andExpect(status().is2xxSuccessful());
+        String token = tokenDoComputador(gestor);
+        getComToken("/api/equipe/status", token).andExpect(status().isOk());
+
+        desligar(rh, gestor);
+
+        getComToken("/api/equipe/status", token).andExpect(status().isUnauthorized());
+    }
+
+    private void desligar(Rh rh, Computador c) throws Exception {
+        String hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).toString();
+        comToken(post("/api/rh/colaboradores/" + c.colaboradorId() + "/desligamento"), rh.token(),
+                json.writeValueAsString(Map.of("data", hoje))).andExpect(status().isNoContent());
+    }
+
     @Test
     void acessosFicamNoLogDeAuditoria() throws Exception {
         Rh rh = novaEmpresaComRh();

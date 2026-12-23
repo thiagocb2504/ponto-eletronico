@@ -162,14 +162,14 @@ public class CadastroService {
     }
 
     /**
-     * Desligamento: bloqueia o acesso, desativa credenciais e equipamentos e <b>elimina</b> o template
-     * facial (LGPD). Os registros de ponto ficam: são obrigação legal.
+     * Desligamento: encerra o acesso na hora, inclusive as sessões abertas (FiltroAcessoAtivo), desativa credenciais e
+     * equipamentos e <b>elimina</b> o template facial (LGPD). Os registros de ponto ficam: são obrigação legal.
      */
     @Transactional
     public void desligar(UUID empresaId, UUID colaboradorId, LocalDate data) {
         Colaborador colaborador = buscarColaborador(empresaId, colaboradorId);
         colaborador.desligar(data);
-        usuarios.findById(colaborador.getUsuarioId()).ifPresent(Usuario::desativar);
+        usuarios.findById(colaborador.getUsuarioId()).ifPresent(u -> u.desativar(relogio.instant()));
         credenciais.eliminarTemplatesFaciais(colaborador.getId());
         rep.registrarEmpregado(colaborador, usuarios.findById(colaborador.getUsuarioId()).map(Usuario::getNome)
                 .orElse(colaborador.getMatricula()), 'E', null);

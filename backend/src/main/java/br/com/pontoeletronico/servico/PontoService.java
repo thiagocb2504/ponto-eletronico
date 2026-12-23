@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Registro de ponto pelo navegador autorizado (RF02) e sincronização da fila offline (RF16).
- * Marcações nunca são bloqueadas por ordem ou horário: só por serem do futuro (relógio adiantado).
+ * Marcações nunca são bloqueadas por ordem ou horário: só por serem do futuro (relógio adiantado) ou posteriores ao
+ * desligamento (ADR 0025).
  */
 @Service
 public class PontoService {
@@ -62,12 +63,18 @@ public class PontoService {
     private final br.com.pontoeletronico.dominio.ComprovanteRepository comprovantes;
     private br.com.pontoeletronico.dominio.ColaboradorRepository colaboradores;
     private br.com.pontoeletronico.dominio.LocalizacaoRepository localizacoes;
+    private br.com.pontoeletronico.dominio.UsuarioRepository usuarios;
 
     @org.springframework.beans.factory.annotation.Autowired
     void celular(br.com.pontoeletronico.dominio.ColaboradorRepository colaboradores,
                  br.com.pontoeletronico.dominio.LocalizacaoRepository localizacoes) {
         this.colaboradores = colaboradores;
         this.localizacoes = localizacoes;
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void contas(br.com.pontoeletronico.dominio.UsuarioRepository usuarios) {
+        this.usuarios = usuarios;
     }
 
     public PontoService(GravadorRegistroPonto gravador, RegistroPontoRepository registros,
@@ -103,11 +110,19 @@ public class PontoService {
             throw ErroApi.invalido("Envie no máximo " + TAMANHO_MAXIMO_LOTE + " registros por vez");
         }
         Instant limite = relogio.instant().plus(TOLERANCIA_RELOGIO);
+        // Quem foi desligado só termina de enviar o que marcou antes (fila sem rede); depois disso não há vínculo.
+        Instant encerrado = usuarios.findById(eu.usuarioId())
+                .map(br.com.pontoeletronico.dominio.Usuario::getDesativadoEm).orElse(null);
         List<Resultado> resultados = new ArrayList<>(novos.size());
         for (NovoRegistro novo : novos) {
             if (novo.momento().isAfter(limite)) {
                 resultados.add(new Resultado(novo.id(), Situacao.REJEITADO,
                         "Momento no futuro: confira o relógio do computador"));
+                continue;
+            }
+            if (encerrado != null && novo.momento().isAfter(encerrado)) {
+                resultados.add(new Resultado(novo.id(), Situacao.REJEITADO,
+                        "Marcação feita depois do desligamento. Fale com o RH"));
                 continue;
             }
             boolean inserido = gravador.inserirSeAusente(novo.id(), eu.empresaId(), colaboradorId, novo.tipo(),

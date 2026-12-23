@@ -1,6 +1,9 @@
 package br.com.pontoeletronico.config;
 
+import br.com.pontoeletronico.dominio.UsuarioRepository;
 import br.com.pontoeletronico.seguranca.EmissorToken;
+import br.com.pontoeletronico.seguranca.FiltroAcessoAtivo;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -23,10 +26,11 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * API sem estado: JWT HS256 assinado pelo próprio backend (ADR 0003).
+ * API sem estado: JWT HS256 assinado pelo próprio backend (ADR 0003); a conta é conferida a cada chamada (ADR 0025).
  * Perfil RH acessa /api/rh/**; RH e GESTOR acessam /api/equipe/** (o serviço limita o gestor à própria equipe);
  * qualquer usuário autenticado acessa /api/ponto/** (o serviço exige
  * que a conta tenha registro de colaborador).
@@ -35,7 +39,8 @@ import org.springframework.security.web.SecurityFilterChain;
 public class SegurancaConfig {
 
     @Bean
-    SecurityFilterChain filtros(HttpSecurity http, JwtAuthenticationConverter conversor) throws Exception {
+    SecurityFilterChain filtros(HttpSecurity http, JwtAuthenticationConverter conversor, UsuarioRepository usuarios,
+                               ObjectMapper json) throws Exception {
         http
                 .csrf(csrf -> csrf.disable()) // sem cookies de sessão: o token vai no cabeçalho Authorization
                 .cors(Customizer.withDefaults())
@@ -50,7 +55,8 @@ public class SegurancaConfig {
                         .requestMatchers("/api/equipe/**").hasAnyRole("RH", "GESTOR")
                         .requestMatchers("/api/ponto/**", "/api/dispositivo/**", "/api/conta/**").authenticated()
                         .anyRequest().denyAll())
-                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(conversor)));
+                .oauth2ResourceServer(rs -> rs.jwt(jwt -> jwt.jwtAuthenticationConverter(conversor)))
+                .addFilterAfter(new FiltroAcessoAtivo(usuarios, json), BearerTokenAuthenticationFilter.class);
         return http.build();
     }
 

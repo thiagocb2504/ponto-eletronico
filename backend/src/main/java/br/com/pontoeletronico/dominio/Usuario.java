@@ -8,6 +8,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.UUID;
 
 /** Conta de acesso ao sistema (navegador). */
@@ -38,6 +39,10 @@ public class Usuario {
 
     @Column(nullable = false)
     private boolean ativo = true;
+
+    /** Quando a conta perdeu o acesso; nulo enquanto ativa. */
+    @Column(name = "desativado_em")
+    private Instant desativadoEm;
 
     protected Usuario() {
     }
@@ -82,7 +87,14 @@ public class Usuario {
         this.perfil = java.util.Objects.requireNonNull(novo);
     }
 
-    public void desativar() {
-        this.ativo = false;
+    public Instant getDesativadoEm() {
+        return desativadoEm;
+    }
+
+    public void desativar(Instant agora) {
+        if (ativo) {
+            this.ativo = false;
+            this.desativadoEm = agora;
+        }
     }
 }

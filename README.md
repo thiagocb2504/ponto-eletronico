@@ -45,7 +45,7 @@ PONTO_BOOTSTRAP_RH_SENHA="troque-esta-senha" \
 ./mvnw spring-boot:run
 ```
 
-Testes (não precisam de Docker nem de Postgres instalado: usam um PostgreSQL embarcado). O backend tem 140
+Testes (não precisam de Docker nem de Postgres instalado: usam um PostgreSQL embarcado). O backend tem 142
 testes, incluindo `SegurancaTest` (varre todas as rotas com id de outra empresa, JWT forjado, força bruta,
 imutabilidade, cabeçalhos e segredos no repositório); a web, 86:
 
